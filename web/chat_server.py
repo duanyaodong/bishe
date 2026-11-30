@@ -57,7 +57,7 @@ button:disabled{background:#9ca3af}
   <div class="tip" id="tips"></div>
   <div id="log"></div>
   <footer>
-    <textarea id="inp" placeholder="说人话就行，例如：轴距 250，臂厚 6，臂宽不超过 20，采 60 个"></textarea>
+    <textarea id="inp" placeholder="说人话就行，例如：轴距 250，臂厚 6，臂宽不超过 20，采 150 个"></textarea>
     <button id="send">发送</button>
   </footer>
 </div>
@@ -113,7 +113,7 @@ class H(BaseHTTPRequestHandler):
         elif self.path.startswith("/api/tips"):
             self._json({"examples": [
                 "能给哪些参数？",
-                "轴距 250，臂厚 6，臂宽不超过 20，采 60 个",
+                "轴距 250，臂厚 6，臂宽不超过 20，采 150 个",
                 "前段 0.6，尾段 0.3",
                 "把轴距改成 260，再跑 30 个",
                 "开始建模", "做多目标优化"]})

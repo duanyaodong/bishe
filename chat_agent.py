@@ -12,7 +12,7 @@
 用户随便说（自然语言，不设格式限制）。每轮：
   1) 把「对话历史 + 当前参数状态 + 可用参数表 + 可用阶段」交给 LLM；
   2) LLM 只输出一个 JSON：{"action": reply|sample|model|optimize, "text": ..., 
-                          "fixed": {...}, "ranges": {...}, "n_samples": 60, "reset": false}
+                          "fixed": {...}, "ranges": {...}, "n_samples": 150, "reset": false}
   3) 程序执行对应阶段，把**结构化结果**回显给用户；本轮结果也进历史，供下一轮引用。
 约束：LLM 负责「听懂 + 填参数」，程序负责「判定 + 采样」——数值永远由程序算。
 """
@@ -98,7 +98,7 @@ HELP = """可用参数（8 个，全部可选，给几个都行）：
 
 可以直接说人话，例如：
   「前段 0.6，尾段 0.3」            → 判参数矛盾
-  「轴距 250，臂厚 6，臂宽不超过 20，采 60 个」
+  「轴距 250，臂厚 6，臂宽不超过 20，采 150 个」
   「把轴距改成 260，再跑一次」
   「现在开始建模」/「做多目标优化」
 
@@ -123,7 +123,7 @@ SYSTEM = """你是穿越机设计流程的调度助手。用户用自然语言�
 1. 用户说了参数就填进 "fixed"（定值）或 "ranges"（区间 [下界,上界]）；没提到的**不要填**。
 2. 用户说"改成/换成 X" → 用新值覆盖同名的旧值；其余旧参数保留。
 3. 用户说"清空/重新开始/重置" → "reset": true。
-4. 用户没明确要几个样本 → "n_samples": null（程序用上次的值或默认 60）。
+4. 用户没明确要几个样本 → "n_samples": null（程序默认 150）。
 5. 用户问"能给哪些参数"这类问题 → action="reply"，并在 "text" 里回答（可只写一句，程序会附参数表）。
 6. "text" 永远填：给用户看的自然语言摘要（一句）。
 7. 不要自己算约束、不要编造采样结果——那是程序的活。
@@ -131,7 +131,7 @@ SYSTEM = """你是穿越机设计流程的调度助手。用户用自然语言�
 输出示例：
 {{"action": "sample", "text": "按轴距250、臂厚6采60个样本",
   "fixed": {{"wheelbase": 250, "arm_t": 6}}, "ranges": {{"arm_w": [15, 20]}},
-  "n_samples": 60, "reset": false}}
+  "n_samples": 150, "reset": false}}
 """
 
 
@@ -143,7 +143,7 @@ class Agent:
         self.tool_calling = tool_calling
         self.out_root = os.path.join(ROOT, out_root)
         self.state: Dict[str, Dict] = {"fixed": {}, "ranges": {}}
-        self.n = 60
+        self.n = 150
         self.last: Optional[Dict] = None
         self.history: List[Dict[str, str]] = []
         self.verbose = False
@@ -418,7 +418,7 @@ class Agent:
     # ---------------------------------------------------------------- loop
     def repl(self) -> int:
         print("穿越机设计助手 · 对话入口（/help 看参数，/quit 退出）")
-        print("提示：直接说人话即可，例如「轴距 250，臂厚 6，臂宽不超过 20，先采 60 个」")
+        print("提示：直接说人话即可，例如「轴距 250，臂厚 6，臂宽不超过 20，先采 150 个」")
         while True:
             try:
                 text = input("\n你> ").strip()
