@@ -41,7 +41,7 @@ $env:LLM_PROVIDER = 'deepseek'; $env:LLM_MODEL = 'deepseek-chat'
 # 2) 只做参数自检（不采样）
 .venv\Scripts\python.exe sample_from_nl.py --json-file case.json --check-only
 
-# 3) 统一对话（命令行）
+# 3) 统一对话（命令行；加 --tool-calling 进入智能体模式）
 .venv\Scripts\python.exe chat_agent.py
 
 # 4) 网页聊天 / 参数自检

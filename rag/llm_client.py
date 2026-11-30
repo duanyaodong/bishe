@@ -254,6 +254,67 @@ def _call_openai_compat(messages, model, fmt, temperature, timeout,
     raise RuntimeError("请求失败：多次降级后仍未拿到有效响应")
 
 
+def chat_tools(messages, tools, model=None, temperature=0.2, timeout=300,
+               max_tokens=4096, tool_choice="auto", retries=2):
+    """OpenAI 兼容的 **tool calling** 单轮调用（DeepSeek / Kimi / GLM 等通用）。
+
+    只负责"发一次请求、拿回 assistant 消息"；要不要继续循环由调用方决定。
+    返回：(message_dict, meta)
+        message_dict = {"role": "assistant", "content": str|None,
+                        "tool_calls": [ {id, type, function:{name, arguments}} ] }
+    """
+    be = resolve_backend(model)
+    if be["kind"] != "openai":
+        raise RuntimeError("tool calling 需要 OpenAI 兼容的云端后端"
+                           f"（当前是 {be['name']}/{be['kind']}）")
+    if not be["key"]:
+        raise RuntimeError('云端后端需要 LLM_API_KEY。示例：\n'
+                           '  $env:LLM_PROVIDER="deepseek"\n'
+                           '  $env:LLM_API_KEY="sk-..."\n')
+    url = f"{be['base']}/chat/completions"
+    body = {"model": be["model"], "messages": messages,
+            "temperature": temperature, "max_tokens": max_tokens,
+            "stream": False, "tools": tools}
+    if tool_choice:
+        body["tool_choice"] = tool_choice
+    attempts = 0
+    while attempts < 6:
+        attempts += 1
+        try:
+            r = requests.post(url, json=body, timeout=timeout,
+                              headers={"Authorization": f"Bearer {be['key']}",
+                                       "Content-Type": "application/json"})
+        except requests.RequestException:
+            if attempts <= retries:
+                time.sleep(2.0 * attempts)
+                continue
+            raise
+        if r.status_code in (429, 500, 502, 503, 504) and attempts <= retries:
+            time.sleep(2.0 * attempts)
+            continue
+        if r.status_code >= 400:
+            detail = ""
+            try:
+                detail = (r.text or "")[:300].replace("\n", " ")
+            except Exception:
+                pass
+            raise requests.HTTPError(f"{r.status_code} {r.reason} :: {detail}",
+                                     response=r)
+        data = r.json()
+        ch = (data.get("choices") or [{}])[0]
+        msg = ch.get("message") or {}
+        usage = data.get("usage") or {}
+        msg.setdefault("role", "assistant")
+        msg.setdefault("content", None)
+        if msg.get("tool_calls"):
+            msg.setdefault("content", None)
+        return msg, {"model": be["model"],
+                     "prompt_tokens": usage.get("prompt_tokens"),
+                     "completion_tokens": usage.get("completion_tokens"),
+                     "finish_reason": ch.get("finish_reason")}
+    raise RuntimeError("tool calling 请求失败：多次重试后仍无有效响应")
+
+
 def call_ollama(prompt, model=None, fmt="json", temperature=0.2,
                 num_ctx=None, timeout=300, system=None, use_rule=True,
                 return_meta=False, max_tokens=8192):

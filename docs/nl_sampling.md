@@ -261,3 +261,53 @@ $env:LLM_API_KEY = (Get-Content rag\llm_key.txt -Raw).Trim()
 
 **状态记忆**：参数跨轮累积（「把轴距改成 260，再跑一次」可直接接上）；说「清空/重新开始」或 `/reset` 重置。
 **失败反馈**：参数矛盾时回显违反的约束 + 程序算出的修改建议 + 当前参数快照。
+
+---
+
+## 十一、智能体模式（tool calling）
+
+> 加 `--tool-calling`，主流程从「一次 JSON 协议」变成「LLM 自己决定调哪个脚本、调几次」。
+
+```powershell
+# 命令行
+.venv\Scripts\python.exe chat_agent.py --tool-calling
+# 网页
+.venv\Scripts\python.exe web\chat_server.py --port 8771 --tool-calling
+```
+
+**暴露给模型的工具**（OpenAI tools 协议，DeepSeek 支持）：
+
+| 工具 | 作用 | 内部实现 |
+|---|---|---|
+| `check_parameters` | 只判参数是否矛盾（不采样） | `sample_from_nl.check_direct` |
+| `run_sampling` | 采 n 个样本 | `sample_from_nl.run`（含自检 → 可行域探测 → 采样） |
+| `get_parameter_spec` | 列出可输入参数 | 变量表 |
+| `get_last_result` | 查上一批结果 | 内存里的 `last` |
+| `start_modeling` | 建模阶段状态 | 返回 `missing` 清单（未接入） |
+| `run_optimization` | 优化阶段状态 | 返回 `missing` 清单（未接入） |
+
+**一轮的循环**（`chat_agent.turn_agent`）：
+
+```
+messages = [system=rule.md, system=工具使用说明, 历史, 用户]
+loop ≤ 6 步:
+    msg = llm.chat_tools(messages, TOOLS)      # 云端 /chat/completions + tools
+    if msg.tool_calls:
+        for call: result = 程序执行(call)       # ← 仍然是 Python 在跑
+                  messages += [tool 消息(result)]
+        continue
+    else: 输出 msg.content，结束
+```
+
+**与旧模式的关系**：工具内部调用的仍是同一套校验与采样代码，所以「模型自主」只影响**调用时机**，不影响**判定正确性**；最终回答末尾会附 `〔工具轨迹〕✓run_sampling → ✗check_parameters`，便于在论文/答辩里展示"模型确实调用了工具"。
+
+**实测（deepseek-chat）**：
+
+```
+你> 轴距 250，臂厚 6，臂宽不超过 20，采 30 个
+助手> 采样完成：交付 30 个（判定 55，池内合格率 54.5%）… GOOD 区 0 个，原因：宽厚比只能 2.5~3.33
+      〔工具轨迹〕✓run_sampling
+你> 前段 0.6，尾段 0.3 行不行
+助手> 不行，2 条约束被违反：KA_KC_TOO_LARGE（0.9 > 0.6）、BATT_AXIAL…
+      〔工具轨迹〕✗check_parameters
+```
