@@ -32,6 +32,18 @@ $env:LLM_API_KEY = (Get-Content rag\llm_key.txt -Raw).Trim()
 $env:LLM_PROVIDER = 'deepseek'; $env:LLM_MODEL = 'deepseek-chat'
 ```
 
+## 从任意目录启动（Windows）
+
+双击 `run_chat.bat` 即可（自动定位项目、读 key、进对话）；命令行也能传参：
+
+```bat
+run_chat.bat                      :: 普通模式
+run_chat.bat --tool-calling       :: 智能体模式（LLM 自己调工具）
+```
+
+> 注意：**不要在别的目录直接敲 `.venv\Scripts\python.exe ...`**
+> （会报“无法加载模块 .venv”），要么先 `cd D:\vscodeProject\crm`，要么用上面的 bat。
+
 ## 快速开始
 
 ```powershell

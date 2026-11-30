@@ -1,10 +1,10 @@
 @echo off
+rem run_nl_check.bat -- open the parameter self-check page (port 8770)
 chcp 65001 >nul
-cd /d %~dp0..
-set /p LLM_API_KEY=<rag\llm_key.txt
-set LLM_PROVIDER=deepseek
-set LLM_MODEL=deepseek-chat
+cd /d "%~dp0.."
+set "LLM_PROVIDER=deepseek"
+set "LLM_MODEL=deepseek-chat"
+set "PYTHONIOENCODING=utf-8"
+for /f "usebackq delims=" %%k in ("%~dp0..\rag\llm_key.txt") do set "LLM_API_KEY=%%k"
 start "" http://127.0.0.1:8770/
-echo [nl_check] 浏览器会自动打开 http://127.0.0.1:8770/ ，关闭本窗口即停止服务
-.venv\Scripts\python.exe web\nl_check.py --port 8770
-pause
+"%~dp0..\.venv\Scripts\python.exe" "%~dp0nl_check.py" --port 8770
