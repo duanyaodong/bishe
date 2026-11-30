@@ -1,0 +1,769 @@
+/COM,ANSYS RELEASE 2025 R2           BUILD 25.2      UP20250519       21:23:25
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ The geometry is not available.  Issue the RESUME command to restore the 
+ database.  The NUMVAR command is ignored.                               
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ Altering the abort level key is not recommended.                        
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ Line 234 on area 113 is not on the area within a tolerance.  This area  
+ could have problems in future Boolean operations.  (See the BTOL        
+ command).                                                               
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ Line 212 on area 121 is not on the area within a tolerance.  This area  
+ could have problems in future Boolean operations.  (See the BTOL        
+ command).                                                               
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ Line 191 on area 129 is not on the area within a tolerance.  This area  
+ could have problems in future Boolean operations.  (See the BTOL        
+ command).                                                               
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ Line 171 on area 137 is not on the area within a tolerance.  This area  
+ could have problems in future Boolean operations.  (See the BTOL        
+ command).                                                               
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ 16 small angles found in SmartSizing.  Element sizes near these angles  
+ have been coarsened.  If mesh is too coarse, override with LESIZE or    
+ turn off small angle coarsening in SmartSize Adv Opts menu.             
+
+ *** ERROR ***                           CP =       0.000   TIME= 00:00:00
+ Volume 1 cannot be meshed.  More than 2 surface elements share a common 
+ element edge.  Check line 117 on volume 1.                              
+
+ *** ERROR ***                           CP =       0.000   TIME= 00:00:00
+ Volume mesh failure - perhaps due to:                                   
+  (1) Poorly shaped triangle facets: Mesh surfaces with triangular       
+ elements, modify mesh control to get good triangular mesh, then VMESH   
+ again.                                                                  
+  (2) Complex geometry: Subdivide volume and try again.                  
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ Line 234 on area 113 is not on the area within a tolerance.  This area  
+ could have problems in future Boolean operations.  (See the BTOL        
+ command).                                                               
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ Line 212 on area 121 is not on the area within a tolerance.  This area  
+ could have problems in future Boolean operations.  (See the BTOL        
+ command).                                                               
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ Line 191 on area 129 is not on the area within a tolerance.  This area  
+ could have problems in future Boolean operations.  (See the BTOL        
+ command).                                                               
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ Line 171 on area 137 is not on the area within a tolerance.  This area  
+ could have problems in future Boolean operations.  (See the BTOL        
+ command).                                                               
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ 16 small angles found in SmartSizing.  Element sizes near these angles  
+ have been coarsened.  If mesh is too coarse, override with LESIZE or    
+ turn off small angle coarsening in SmartSize Adv Opts menu.             
+
+ *** ERROR ***                           CP =       0.000   TIME= 00:00:00
+ Volume 1 cannot be meshed.  More than 2 surface elements share a common 
+ element edge.  Check line 117 on volume 1.                              
+
+ *** ERROR ***                           CP =       0.000   TIME= 00:00:00
+ Volume mesh failure - perhaps due to:                                   
+  (1) Poorly shaped triangle facets: Mesh surfaces with triangular       
+ elements, modify mesh control to get good triangular mesh, then VMESH   
+ again.                                                                  
+  (2) Complex geometry: Subdivide volume and try again.                  
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ Line 234 on area 113 is not on the area within a tolerance.  This area  
+ could have problems in future Boolean operations.  (See the BTOL        
+ command).                                                               
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ Line 212 on area 121 is not on the area within a tolerance.  This area  
+ could have problems in future Boolean operations.  (See the BTOL        
+ command).                                                               
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ Line 191 on area 129 is not on the area within a tolerance.  This area  
+ could have problems in future Boolean operations.  (See the BTOL        
+ command).                                                               
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ Line 171 on area 137 is not on the area within a tolerance.  This area  
+ could have problems in future Boolean operations.  (See the BTOL        
+ command).                                                               
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ Initial attempt to mesh area 29 was unsuccessful.  Automatically        
+ attempting to correct and remesh.  (5).                                 
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ Initial attempt to mesh area 33 was unsuccessful.  Automatically        
+ attempting to correct and remesh.  (5).                                 
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ Initial attempt to mesh area 35 was unsuccessful.  Automatically        
+ attempting to correct and remesh.  (5).                                 
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ Initial attempt to mesh area 36 was unsuccessful.  Automatically        
+ attempting to correct and remesh.  (5).                                 
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ Initial attempt to mesh area 37 was unsuccessful.  Automatically        
+ attempting to correct and remesh.  (5).                                 
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ Initial attempt to mesh area 39 was unsuccessful.  Automatically        
+ attempting to correct and remesh.  (5).                                 
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ Initial attempt to mesh area 46 was unsuccessful.  Automatically        
+ attempting to correct and remesh.  (5).                                 
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ Initial attempt to mesh area 48 was unsuccessful.  Automatically        
+ attempting to correct and remesh.  (5).                                 
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ Initial attempt to mesh area 53 was unsuccessful.  Automatically        
+ attempting to correct and remesh.  (5).                                 
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ Initial attempt to mesh area 56 was unsuccessful.  Automatically        
+ attempting to correct and remesh.  (5).                                 
+
+ *** ERROR ***                           CP =       0.000   TIME= 00:00:00
+ Unable to mesh area 61 because loop 1 has only 2 element division(s).   
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ Line 234 on area 113 is not on the area within a tolerance.  This area  
+ could have problems in future Boolean operations.  (See the BTOL        
+ command).                                                               
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ Line 212 on area 121 is not on the area within a tolerance.  This area  
+ could have problems in future Boolean operations.  (See the BTOL        
+ command).                                                               
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ Line 191 on area 129 is not on the area within a tolerance.  This area  
+ could have problems in future Boolean operations.  (See the BTOL        
+ command).                                                               
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ Line 171 on area 137 is not on the area within a tolerance.  This area  
+ could have problems in future Boolean operations.  (See the BTOL        
+ command).                                                               
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ Deactivation of element shape checking is not recommended.              
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ 16 small angles found in SmartSizing.  Element sizes near these angles  
+ have been coarsened.  If mesh is too coarse, override with LESIZE or    
+ turn off small angle coarsening in SmartSize Adv Opts menu.             
+
+ *** ERROR ***                           CP =       0.000   TIME= 00:00:00
+ Volume 1 cannot be meshed.  More than 2 surface elements share a common 
+ element edge.  Check line 117 on volume 1.                              
+
+ *** ERROR ***                           CP =       0.000   TIME= 00:00:00
+ Volume mesh failure - perhaps due to:                                   
+  (1) Poorly shaped triangle facets: Mesh surfaces with triangular       
+ elements, modify mesh control to get good triangular mesh, then VMESH   
+ again.                                                                  
+  (2) Complex geometry: Subdivide volume and try again.                  
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ Line 234 on area 113 is not on the area within a tolerance.  This area  
+ could have problems in future Boolean operations.  (See the BTOL        
+ command).                                                               
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ Line 212 on area 121 is not on the area within a tolerance.  This area  
+ could have problems in future Boolean operations.  (See the BTOL        
+ command).                                                               
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ Line 191 on area 129 is not on the area within a tolerance.  This area  
+ could have problems in future Boolean operations.  (See the BTOL        
+ command).                                                               
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ Line 171 on area 137 is not on the area within a tolerance.  This area  
+ could have problems in future Boolean operations.  (See the BTOL        
+ command).                                                               
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ 16 small angles found in SmartSizing.  Element sizes near these angles  
+ have been coarsened.  If mesh is too coarse, override with LESIZE or    
+ turn off small angle coarsening in SmartSize Adv Opts menu.             
+  Sharp angle warning:
+    triangle facet defined at area  177 forms an angle of 2.3 degrees
+    with facet at area    7
+  Sharp angle warning:
+    triangle facet defined at area  177 forms an angle of 2.3 degrees
+    with facet at area    7
+  Sharp angle warning:
+    triangle facet defined at area  177 forms an angle of 2.3 degrees
+    with facet at area    7
+  Sharp angle warning:
+    triangle facet defined at area  177 forms an angle of 2.3 degrees
+    with facet at area    7
+  Sharp angle warning:
+    triangle facet defined at area  179 forms an angle of 2.3 degrees
+    with facet at area    7
+  Sharp angle warning:
+    triangle facet defined at area  179 forms an angle of 2.3 degrees
+    with facet at area    7
+  Sharp angle warning:
+    triangle facet defined at area  179 forms an angle of 2.3 degrees
+    with facet at area    7
+  Sharp angle warning:
+    triangle facet defined at area  179 forms an angle of 2.3 degrees
+    with facet at area    7
+  Sharp angle warning:
+    triangle facet defined at line  406 forms an angle of 0.9 degrees
+    with facet at area    7
+  Sharp angle warning:
+    triangle facet defined at line  411 forms an angle of 0.9 degrees
+    with facet at area    7
+  Sharp angle warning:
+    triangle facet defined at line  393 forms an angle of 0.9 degrees
+    with facet at area    7
+  Sharp angle warning:
+    triangle facet defined at line  398 forms an angle of 0.9 degrees
+    with facet at area    7
+  Sharp angle warning:
+    triangle facet defined at area  125 forms an angle of 2.3 degrees
+    with facet at area   28
+  Sharp angle warning:
+    triangle facet defined at area  125 forms an angle of 2.3 degrees
+    with facet at area   28
+  Sharp angle warning:
+    triangle facet defined at area  125 forms an angle of 2.3 degrees
+    with facet at area   28
+  Sharp angle warning:
+    triangle facet defined at area  125 forms an angle of 2.3 degrees
+    with facet at area   28
+  Sharp angle warning:
+    triangle facet defined at area  117 forms an angle of 2.3 degrees
+    with facet at area   28
+  Sharp angle warning:
+    triangle facet defined at area  117 forms an angle of 2.3 degrees
+    with facet at area   28
+  Sharp angle warning:
+    triangle facet defined at area  117 forms an angle of 2.3 degrees
+    with facet at area   28
+  Sharp angle warning:
+    triangle facet defined at area  117 forms an angle of 2.3 degrees
+    with facet at area   28
+  Sharp angle warning:
+    triangle facet defined at line  330 forms an angle of 0.9 degrees
+    with facet at area   28
+  Sharp angle warning:
+    triangle facet defined at line  327 forms an angle of 0.9 degrees
+    with facet at area   28
+  Sharp angle warning:
+    triangle facet defined at line  356 forms an angle of 0.9 degrees
+    with facet at area   28
+  Sharp angle warning:
+    triangle facet defined at line  353 forms an angle of 0.9 degrees
+    with facet at area   28
+  Sharp angle warning:
+    triangle facet defined at area  141 forms an angle of 2.3 degrees
+    with facet at area  110
+  Sharp angle warning:
+    triangle facet defined at area  141 forms an angle of 2.3 degrees
+    with facet at area  110
+  Sharp angle warning:
+    triangle facet defined at area  141 forms an angle of 2.3 degrees
+    with facet at area  110
+  Sharp angle warning:
+    triangle facet defined at area  141 forms an angle of 2.3 degrees
+    with facet at area  110
+  Sharp angle warning:
+    triangle facet defined at area  133 forms an angle of 2.3 degrees
+    with facet at area  110
+  Sharp angle warning:
+    triangle facet defined at area  133 forms an angle of 2.3 degrees
+    with facet at area  110
+  Sharp angle warning:
+    triangle facet defined at area  133 forms an angle of 2.3 degrees
+    with facet at area  110
+  Sharp angle warning:
+    triangle facet defined at area  133 forms an angle of 2.3 degrees
+    with facet at area  110
+  Sharp angle warning:
+    triangle facet defined at line  278 forms an angle of 0.9 degrees
+    with facet at area  110
+  Sharp angle warning:
+    triangle facet defined at line  275 forms an angle of 0.9 degrees
+    with facet at area  110
+  Sharp angle warning:
+    triangle facet defined at line  304 forms an angle of 0.9 degrees
+    with facet at area  110
+  Sharp angle warning:
+    triangle facet defined at line  301 forms an angle of 0.9 degrees
+    with facet at area  110
+  Sharp angle warning:
+    triangle facet defined at line  353 forms an angle of 2.3 degrees
+    with facet at area  117
+  Sharp angle warning:
+    triangle facet defined at line  252 forms an angle of 2.3 degrees
+    with facet at area  117
+  Sharp angle warning:
+    triangle facet defined at line  356 forms an angle of 2.3 degrees
+    with facet at area  117
+  Sharp angle warning:
+    triangle facet defined at line  252 forms an angle of 2.3 degrees
+    with facet at area  117
+  Sharp angle warning:
+    triangle facets defined at area  117 form an angle of 1.2 degrees
+  Sharp angle warning:
+    triangle facets defined at area  117 form an angle of 1.2 degrees
+  Sharp angle warning:
+    triangle facet defined at line  353 forms an angle of 2.3 degrees
+    with facet at area  117
+  Sharp angle warning:
+    triangle facet defined at line  252 forms an angle of 2.3 degrees
+    with facet at area  117
+  Sharp angle warning:
+    triangle facets defined at area  117 form an angle of 1.2 degrees
+  Sharp angle warning:
+    triangle facets defined at area  117 form an angle of 1.2 degrees
+  Sharp angle warning:
+    triangle facet defined at line  356 forms an angle of 2.3 degrees
+    with facet at area  117
+  Sharp angle warning:
+    triangle facet defined at line  252 forms an angle of 2.3 degrees
+    with facet at area  117
+  Sharp angle warning:
+    triangle facet defined at line  327 forms an angle of 2.3 degrees
+    with facet at area  125
+  Sharp angle warning:
+    triangle facet defined at line  231 forms an angle of 2.3 degrees
+    with facet at area  125
+  Sharp angle warning:
+    triangle facet defined at line  330 forms an angle of 2.3 degrees
+    with facet at area  125
+  Sharp angle warning:
+    triangle facet defined at line  231 forms an angle of 2.3 degrees
+    with facet at area  125
+  Sharp angle warning:
+    triangle facets defined at area  125 form an angle of 1.2 degrees
+  Sharp angle warning:
+    triangle facets defined at area  125 form an angle of 1.2 degrees
+  Sharp angle warning:
+    triangle facet defined at line  327 forms an angle of 2.3 degrees
+    with facet at area  125
+  Sharp angle warning:
+    triangle facet defined at line  231 forms an angle of 2.3 degrees
+    with facet at area  125
+  Sharp angle warning:
+    triangle facets defined at area  125 form an angle of 1.2 degrees
+  Sharp angle warning:
+    triangle facets defined at area  125 form an angle of 1.2 degrees
+  Sharp angle warning:
+    triangle facet defined at line  330 forms an angle of 2.3 degrees
+    with facet at area  125
+  Sharp angle warning:
+    triangle facet defined at line  231 forms an angle of 2.3 degrees
+    with facet at area  125
+  Sharp angle warning:
+    triangle facet defined at line  301 forms an angle of 2.3 degrees
+    with facet at area  133
+  Sharp angle warning:
+    triangle facet defined at line  209 forms an angle of 2.3 degrees
+    with facet at area  133
+  Sharp angle warning:
+    triangle facet defined at line  304 forms an angle of 2.3 degrees
+    with facet at area  133
+  Sharp angle warning:
+    triangle facet defined at line  209 forms an angle of 2.3 degrees
+    with facet at area  133
+  Sharp angle warning:
+    triangle facets defined at area  133 form an angle of 1.2 degrees
+  Sharp angle warning:
+    triangle facets defined at area  133 form an angle of 1.2 degrees
+  Sharp angle warning:
+    triangle facet defined at line  301 forms an angle of 2.3 degrees
+    with facet at area  133
+  Sharp angle warning:
+    triangle facet defined at line  209 forms an angle of 2.3 degrees
+    with facet at area  133
+  Sharp angle warning:
+    triangle facets defined at area  133 form an angle of 1.2 degrees
+  Sharp angle warning:
+    triangle facets defined at area  133 form an angle of 1.2 degrees
+  Sharp angle warning:
+    triangle facet defined at line  304 forms an angle of 2.3 degrees
+    with facet at area  133
+  Sharp angle warning:
+    triangle facet defined at line  209 forms an angle of 2.3 degrees
+    with facet at area  133
+  Sharp angle warning:
+    triangle facet defined at line  275 forms an angle of 2.3 degrees
+    with facet at area  141
+  Sharp angle warning:
+    triangle facet defined at line  188 forms an angle of 2.3 degrees
+    with facet at area  141
+  Sharp angle warning:
+    triangle facet defined at line  278 forms an angle of 2.3 degrees
+    with facet at area  141
+  Sharp angle warning:
+    triangle facet defined at line  188 forms an angle of 2.3 degrees
+    with facet at area  141
+  Sharp angle warning:
+    triangle facets defined at area  141 form an angle of 1.2 degrees
+  Sharp angle warning:
+    triangle facets defined at area  141 form an angle of 1.2 degrees
+  Sharp angle warning:
+    triangle facet defined at line  275 forms an angle of 2.3 degrees
+    with facet at area  141
+  Sharp angle warning:
+    triangle facet defined at line  188 forms an angle of 2.3 degrees
+    with facet at area  141
+  Sharp angle warning:
+    triangle facets defined at area  141 form an angle of 1.2 degrees
+  Sharp angle warning:
+    triangle facets defined at area  141 form an angle of 1.2 degrees
+  Sharp angle warning:
+    triangle facet defined at line  278 forms an angle of 2.3 degrees
+    with facet at area  141
+  Sharp angle warning:
+    triangle facet defined at line  188 forms an angle of 2.3 degrees
+    with facet at area  141
+  Sharp angle warning:
+    triangle facet defined at line  416 forms an angle of 0.9 degrees
+    with facet at area  146
+  Sharp angle warning:
+    triangle facet defined at line  252 forms an angle of 0.9 degrees
+    with facet at area  146
+  Sharp angle warning:
+    triangle facet defined at area  117 forms an angle of 2.3 degrees
+    with facet at area  146
+  Sharp angle warning:
+    triangle facet defined at area  117 forms an angle of 2.3 degrees
+    with facet at area  146
+  Sharp angle warning:
+    triangle facet defined at area  177 forms an angle of 2.3 degrees
+    with facet at area  146
+  Sharp angle warning:
+    triangle facet defined at area  177 forms an angle of 2.3 degrees
+    with facet at area  146
+  Sharp angle warning:
+    triangle facet defined at line  416 forms an angle of 0.9 degrees
+    with facet at area  151
+  Sharp angle warning:
+    triangle facet defined at line  252 forms an angle of 0.9 degrees
+    with facet at area  151
+  Sharp angle warning:
+    triangle facet defined at area  117 forms an angle of 2.3 degrees
+    with facet at area  151
+  Sharp angle warning:
+    triangle facet defined at area  117 forms an angle of 2.3 degrees
+    with facet at area  151
+  Sharp angle warning:
+    triangle facet defined at area  177 forms an angle of 2.3 degrees
+    with facet at area  151
+  Sharp angle warning:
+    triangle facet defined at area  177 forms an angle of 2.3 degrees
+    with facet at area  151
+  Sharp angle warning:
+    triangle facet defined at line  418 forms an angle of 0.9 degrees
+    with facet at area  154
+  Sharp angle warning:
+    triangle facet defined at line  231 forms an angle of 0.9 degrees
+    with facet at area  154
+  Sharp angle warning:
+    triangle facet defined at area  125 forms an angle of 2.3 degrees
+    with facet at area  154
+  Sharp angle warning:
+    triangle facet defined at area  125 forms an angle of 2.3 degrees
+    with facet at area  154
+  Sharp angle warning:
+    triangle facet defined at area  179 forms an angle of 2.3 degrees
+    with facet at area  154
+  Sharp angle warning:
+    triangle facet defined at area  179 forms an angle of 2.3 degrees
+    with facet at area  154
+  Sharp angle warning:
+    triangle facet defined at line  418 forms an angle of 0.9 degrees
+    with facet at area  158
+  Sharp angle warning:
+    triangle facet defined at line  231 forms an angle of 0.9 degrees
+    with facet at area  158
+  Sharp angle warning:
+    triangle facet defined at area  125 forms an angle of 2.3 degrees
+    with facet at area  158
+  Sharp angle warning:
+    triangle facet defined at area  125 forms an angle of 2.3 degrees
+    with facet at area  158
+  Sharp angle warning:
+    triangle facet defined at area  179 forms an angle of 2.3 degrees
+    with facet at area  158
+  Sharp angle warning:
+    triangle facet defined at area  179 forms an angle of 2.3 degrees
+    with facet at area  158
+  Sharp angle warning:
+    triangle facet defined at line  421 forms an angle of 0.9 degrees
+    with facet at area  162
+  Sharp angle warning:
+    triangle facet defined at line  209 forms an angle of 0.9 degrees
+    with facet at area  162
+  Sharp angle warning:
+    triangle facet defined at area  133 forms an angle of 2.3 degrees
+    with facet at area  162
+  Sharp angle warning:
+    triangle facet defined at area  133 forms an angle of 2.3 degrees
+    with facet at area  162
+  Sharp angle warning:
+    triangle facet defined at area  181 forms an angle of 2.3 degrees
+    with facet at area  162
+  Sharp angle warning:
+    triangle facet defined at area  181 forms an angle of 2.3 degrees
+    with facet at area  162
+  Sharp angle warning:
+    triangle facet defined at line  421 forms an angle of 0.9 degrees
+    with facet at area  166
+  Sharp angle warning:
+    triangle facet defined at line  209 forms an angle of 0.9 degrees
+    with facet at area  166
+  Sharp angle warning:
+    triangle facet defined at area  133 forms an angle of 2.3 degrees
+    with facet at area  166
+  Sharp angle warning:
+    triangle facet defined at area  133 forms an angle of 2.3 degrees
+    with facet at area  166
+  Sharp angle warning:
+    triangle facet defined at area  181 forms an angle of 2.3 degrees
+    with facet at area  166
+  Sharp angle warning:
+    triangle facet defined at area  181 forms an angle of 2.3 degrees
+    with facet at area  166
+  Sharp angle warning:
+    triangle facet defined at line  423 forms an angle of 0.9 degrees
+    with facet at area  170
+  Sharp angle warning:
+    triangle facet defined at line  188 forms an angle of 0.9 degrees
+    with facet at area  170
+  Sharp angle warning:
+    triangle facet defined at area  141 forms an angle of 2.3 degrees
+    with facet at area  170
+  Sharp angle warning:
+    triangle facet defined at area  141 forms an angle of 2.3 degrees
+    with facet at area  170
+  Sharp angle warning:
+    triangle facet defined at area  183 forms an angle of 2.3 degrees
+    with facet at area  170
+  Sharp angle warning:
+    triangle facet defined at area  183 forms an angle of 2.3 degrees
+    with facet at area  170
+  Sharp angle warning:
+    triangle facet defined at line  423 forms an angle of 0.9 degrees
+    with facet at area  174
+  Sharp angle warning:
+    triangle facet defined at line  188 forms an angle of 0.9 degrees
+    with facet at area  174
+  Sharp angle warning:
+    triangle facet defined at area  141 forms an angle of 2.3 degrees
+    with facet at area  174
+  Sharp angle warning:
+    triangle facet defined at area  141 forms an angle of 2.3 degrees
+    with facet at area  174
+  Sharp angle warning:
+    triangle facet defined at area  183 forms an angle of 2.3 degrees
+    with facet at area  174
+  Sharp angle warning:
+    triangle facet defined at area  183 forms an angle of 2.3 degrees
+    with facet at area  174
+  Sharp angle warning:
+    triangle facet defined at line  406 forms an angle of 2.3 degrees
+    with facet at area  177
+  Sharp angle warning:
+    triangle facet defined at line  416 forms an angle of 2.3 degrees
+    with facet at area  177
+  Sharp angle warning:
+    triangle facet defined at line  411 forms an angle of 2.3 degrees
+    with facet at area  177
+  Sharp angle warning:
+    triangle facet defined at line  416 forms an angle of 2.3 degrees
+    with facet at area  177
+  Sharp angle warning:
+    triangle facets defined at area  177 form an angle of 1.2 degrees
+  Sharp angle warning:
+    triangle facets defined at area  177 form an angle of 1.2 degrees
+  Sharp angle warning:
+    triangle facet defined at line  406 forms an angle of 2.3 degrees
+    with facet at area  177
+  Sharp angle warning:
+    triangle facet defined at line  416 forms an angle of 2.3 degrees
+    with facet at area  177
+  Sharp angle warning:
+    triangle facets defined at area  177 form an angle of 1.2 degrees
+  Sharp angle warning:
+    triangle facets defined at area  177 form an angle of 1.2 degrees
+  Sharp angle warning:
+    triangle facet defined at line  411 forms an angle of 2.3 degrees
+    with facet at area  177
+  Sharp angle warning:
+    triangle facet defined at line  416 forms an angle of 2.3 degrees
+    with facet at area  177
+  Sharp angle warning:
+    triangle facet defined at line  393 forms an angle of 2.3 degrees
+    with facet at area  179
+  Sharp angle warning:
+    triangle facet defined at line  418 forms an angle of 2.3 degrees
+    with facet at area  179
+  Sharp angle warning:
+    triangle facet defined at line  398 forms an angle of 2.3 degrees
+    with facet at area  179
+  Sharp angle warning:
+    triangle facet defined at line  418 forms an angle of 2.3 degrees
+    with facet at area  179
+  Sharp angle warning:
+    triangle facets defined at area  179 form an angle of 1.2 degrees
+  Sharp angle warning:
+    triangle facets defined at area  179 form an angle of 1.2 degrees
+  Sharp angle warning:
+    triangle facet defined at line  393 forms an angle of 2.3 degrees
+    with facet at area  179
+  Sharp angle warning:
+    triangle facet defined at line  418 forms an angle of 2.3 degrees
+    with facet at area  179
+  Sharp angle warning:
+    triangle facets defined at area  179 form an angle of 1.2 degrees
+  Sharp angle warning:
+    triangle facets defined at area  179 form an angle of 1.2 degrees
+  Sharp angle warning:
+    triangle facet defined at line  398 forms an angle of 2.3 degrees
+    with facet at area  179
+  Sharp angle warning:
+    triangle facet defined at line  418 forms an angle of 2.3 degrees
+    with facet at area  179
+  Sharp angle warning:
+    triangle facet defined at line  421 forms an angle of 2.3 degrees
+    with facet at area  181
+  Sharp angle warning:
+    triangle facet defined at line  380 forms an angle of 2.3 degrees
+    with facet at area  181
+  Sharp angle warning:
+    triangle facet defined at line  421 forms an angle of 2.3 degrees
+    with facet at area  181
+  Sharp angle warning:
+    triangle facet defined at line  385 forms an angle of 2.3 degrees
+    with facet at area  181
+  Sharp angle warning:
+    triangle facets defined at area  181 form an angle of 1.2 degrees
+  Sharp angle warning:
+    triangle facets defined at area  181 form an angle of 1.2 degrees
+  Sharp angle warning:
+    triangle facet defined at line  421 forms an angle of 2.3 degrees
+    with facet at area  181
+  Sharp angle warning:
+    triangle facet defined at line  380 forms an angle of 2.3 degrees
+    with facet at area  181
+  Sharp angle warning:
+    triangle facets defined at area  181 form an angle of 1.2 degrees
+  Sharp angle warning:
+    triangle facets defined at area  181 form an angle of 1.2 degrees
+  Sharp angle warning:
+    triangle facet defined at line  421 forms an angle of 2.3 degrees
+    with facet at area  181
+  Sharp angle warning:
+    triangle facet defined at line  385 forms an angle of 2.3 degrees
+    with facet at area  181
+  Sharp angle warning:
+    triangle facet defined at line  423 forms an angle of 2.3 degrees
+    with facet at area  183
+  Sharp angle warning:
+    triangle facet defined at line  367 forms an angle of 2.3 degrees
+    with facet at area  183
+  Sharp angle warning:
+    triangle facet defined at line  423 forms an angle of 2.3 degrees
+    with facet at area  183
+  Sharp angle warning:
+    triangle facet defined at line  372 forms an angle of 2.3 degrees
+    with facet at area  183
+  Sharp angle warning:
+    triangle facets defined at area  183 form an angle of 1.2 degrees
+  Sharp angle warning:
+    triangle facets defined at area  183 form an angle of 1.2 degrees
+  Sharp angle warning:
+    triangle facet defined at line  423 forms an angle of 2.3 degrees
+    with facet at area  183
+  Sharp angle warning:
+    triangle facet defined at line  367 forms an angle of 2.3 degrees
+    with facet at area  183
+  Sharp angle warning:
+    triangle facets defined at area  183 form an angle of 1.2 degrees
+  Sharp angle warning:
+    triangle facets defined at area  183 form an angle of 1.2 degrees
+  Sharp angle warning:
+    triangle facet defined at line  423 forms an angle of 2.3 degrees
+    with facet at area  183
+  Sharp angle warning:
+    triangle facet defined at line  372 forms an angle of 2.3 degrees
+    with facet at area  183
+  Sharp angle warning:
+    triangle facet defined at area  181 forms an angle of 2.3 degrees
+    with facet at area  185
+  Sharp angle warning:
+    triangle facet defined at area  181 forms an angle of 2.3 degrees
+    with facet at area  185
+  Sharp angle warning:
+    triangle facet defined at area  181 forms an angle of 2.3 degrees
+    with facet at area  185
+  Sharp angle warning:
+    triangle facet defined at area  181 forms an angle of 2.3 degrees
+    with facet at area  185
+  Sharp angle warning:
+    triangle facet defined at area  183 forms an angle of 2.3 degrees
+    with facet at area  185
+  Sharp angle warning:
+    triangle facet defined at area  183 forms an angle of 2.3 degrees
+    with facet at area  185
+  Sharp angle warning:
+    triangle facet defined at area  183 forms an angle of 2.3 degrees
+    with facet at area  185
+  Sharp angle warning:
+    triangle facet defined at area  183 forms an angle of 2.3 degrees
+    with facet at area  185
+  Sharp angle warning:
+    triangle facet defined at line  380 forms an angle of 0.9 degrees
+    with facet at area  185
+  Sharp angle warning:
+    triangle facet defined at line  385 forms an angle of 0.9 degrees
+    with facet at area  185
+  Sharp angle warning:
+    triangle facet defined at line  367 forms an angle of 0.9 degrees
+    with facet at area  185
+  Sharp angle warning:
+    triangle facet defined at line  372 forms an angle of 0.9 degrees
+    with facet at area  185
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ 192 angles less than 2.5 degrees found in triangle facets of volume 1,  
+ with smallest angle = 0.94 degrees.  Poor element quality or mesh       
+ failure may result.  A smaller element size specification may give      
+ better results.                                                         
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ Mid-nodes of some elements have been modified to lie on straight edges  
+ because of distortion with the original mid-nodes.  This condition is   
+ sometimes eliminated by tetrahedron element improvement when enabled.   
+ Issue ESEL,,STRAIGHTENED to select such elements for listing or         
+ plotting.                                                               
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ Shape testing revealed that 167 of the 2655385 new or modified elements 
+ violate shape warning limits.  To review test results, please see the   
+ output file or issue the CHECK command.                                 

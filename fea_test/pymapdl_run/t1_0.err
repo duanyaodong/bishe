@@ -1,0 +1,11 @@
+/COM,ANSYS RELEASE 2025 R2           BUILD 25.2      UP20250519       21:06:29
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ The geometry is not available.  Issue the RESUME command to restore the 
+ database.  The NUMVAR command is ignored.                               
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ Altering the abort level key is not recommended.                        
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ Some entities requested in the *VGET were undefined.                    

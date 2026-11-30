@@ -1,0 +1,29 @@
+{
+  "type": "function",
+  "function": {
+    "name": "build_aircraft",
+    "description": "根据机身最大长度 L、最大直径 d、轴距 wheelbase 生成穿越机整机 CAD 模型（Myring 机身 + 机架 + 子弹头），自动检查桨叶间距约束，并导出 STEP/STL 到本机桌面。参数不满足约束时返回 ok=false 与中文错误原因（含所需最小轴距）。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "L": {
+          "type": "number",
+          "description": "机身最大长度，单位 mm。例如 500。"
+        },
+        "d": {
+          "type": "number",
+          "description": "机身最大直径，单位 mm。例如 100。"
+        },
+        "wheelbase": {
+          "type": "number",
+          "description": "轴距（对角两个电机中心的距离），单位 mm。例如 230。5 寸桨（φ127）+ φ100 机身时最小 227。"
+        },
+        "prop_d": {
+          "type": "number",
+          "description": "桨叶直径，单位 mm。默认 127（5 寸桨）。用户在较小时段可指定 25.4 等其它值。"
+        }
+      },
+      "required": ["L", "d", "wheelbase"]
+    }
+  }
+}

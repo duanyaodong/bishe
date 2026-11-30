@@ -1,0 +1,44 @@
+/COM,ANSYS RELEASE 2025 R2           BUILD 25.2      UP20250519       21:21:39
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ The geometry is not available.  Issue the RESUME command to restore the 
+ database.  The NUMVAR command is ignored.                               
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ Altering the abort level key is not recommended.                        
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ Line 234 on area 113 is not on the area within a tolerance.  This area  
+ could have problems in future Boolean operations.  (See the BTOL        
+ command).                                                               
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ Line 212 on area 121 is not on the area within a tolerance.  This area  
+ could have problems in future Boolean operations.  (See the BTOL        
+ command).                                                               
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ Line 191 on area 129 is not on the area within a tolerance.  This area  
+ could have problems in future Boolean operations.  (See the BTOL        
+ command).                                                               
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ Line 171 on area 137 is not on the area within a tolerance.  This area  
+ could have problems in future Boolean operations.  (See the BTOL        
+ command).                                                               
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ 16 small angles found in SmartSizing.  Element sizes near these angles  
+ have been coarsened.  If mesh is too coarse, override with LESIZE or    
+ turn off small angle coarsening in SmartSize Adv Opts menu.             
+
+ *** ERROR ***                           CP =       0.000   TIME= 00:00:00
+ Volume 1 cannot be meshed.  More than 2 surface elements share a common 
+ element edge.  Check line 117 on volume 1.                              
+
+ *** ERROR ***                           CP =       0.000   TIME= 00:00:00
+ Volume mesh failure - perhaps due to:                                   
+  (1) Poorly shaped triangle facets: Mesh surfaces with triangular       
+ elements, modify mesh control to get good triangular mesh, then VMESH   
+ again.                                                                  
+  (2) Complex geometry: Subdivide volume and try again.                  

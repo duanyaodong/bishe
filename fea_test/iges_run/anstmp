@@ -1,0 +1,40 @@
+
+ IGES GLOBAL SECTION SUMMARY
+
+ PARAMETER DELIMITER          : ,
+ RECORD DELIMITER             : ;
+ PRODUCT ID. FROM SENDER      : Open CASCADE IGES processor 7.9
+ FILE NAME                    : Filename.iges
+ SYSTEM ID.                   : Open CASCADE 7.9
+ PREPROCESSOR VERSION         : Open CASCADE IGES processor 7.9
+ INTEGER SIZE                 : 32
+ SINGLE PRECISION MAGNITUDE   : 308
+ SINGLE PRECISION SIGNIFICANCE: 15
+ DOUBLE PRECISION MAGNITUDE   : 308
+ DOUBLE PRECISION SIGNIFICANCE: 15
+ PRODUCT ID FOR THE RECEIVER  : UNSPECIFIED
+ MODEL SPACE SCALE            : 1.0
+ UNIT FLAG                    : 2
+ UNITS                        : MILLIMETERS
+ MAX. LINE WT. GRADATIONS     : 1
+ MAX. LINE WIDTH              : 0.01
+ FILE GENERATION DATE AND TIME: 11-   -20  0.:21:07
+ MIN. RESOLUTION              : 1E-07
+ MAX. COORDINATE VALUE        : 60.0
+ NAME OF AUTHOR               : 34849
+ ORGANIZATION OF AUTHOR       : UNSPECIFIED
+ IGES VERSION                 : 11
+ DRAFTING CODE                : NONE 
+
+ READING DIRECTORY DATA
+
+ READING PARAMETER DATA
+
+ END-OF-FILE ON FILE 
+
+ TRANSFERRING ENTITIES TO THE ANSYS DATABASE
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ Error in surface tessellation for area 1.  This area can only be        
+ displayed with /FACET,WIRE, and cannot be part of a V, VA, VSUM, or     
+ ASUM operation.                                                         

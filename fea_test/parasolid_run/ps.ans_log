@@ -1,0 +1,2295 @@
+
+ *GET  _SAV1     FROM  common    ITEM=ERRCOM   INT  N=    6
+    VALUE=  200.000000    
+
+ *GET  _SAV2     FROM  common    ITEM=ERRCOM   INT  N=    7
+    VALUE=  10000.0000    
+
+ PARAMETER _SAV3 =     0.000000000    
+
+ *GET  _SAV4     FROM  common    ITEM=ERTRKCM  INT  N=    1
+    VALUE=  5.00000000    
+
+
+ NUMBER OF DISPLAYED ERRORS ALLOWED PER COMMAND=                200
+ NUMBER OF ERRORS ALLOWED PER COMMAND BEFORE ANSYS ABORT=     10000
+ ABORT LEVEL KEY= -1
+ ALL ERRORS WRITTEN TO                                                                                                                                                                                                                                                                     
+ DO NOT TERMINATE /INPUT UPON FIRST ERROR
+
+ *GET  _Z1       FROM  ACTI  ITEM=KEYW PRIGES    VALUE=  0.00000000    
+
+ *IF  _z1  ( =   0.00000     )  GT  
+      0  ( =   0.00000     )  THEN    
+
+ *ELSE
+
+ KEYPOINT NUMBER =      1    0.300000     -0.470000E-01 -0.175480E-15
+
+ KEYPOINT NUMBER =      2    0.325000     -0.470000E-01 -0.385002E-16
+
+ KEYPOINT NUMBER =      3    0.300000     -0.500000E-01  0.918485E-17
+
+ KEYPOINT NUMBER =      4    0.125000     -0.500000E-01  0.918485E-17
+
+ KEYPOINT NUMBER =      5    0.284540      0.714178E-01 -0.714178E-01
+
+ KEYPOINT NUMBER =      6    0.300000      0.714178E-01 -0.714178E-01
+
+ KEYPOINT NUMBER =      7    0.300000      0.549599E-01 -0.549599E-01
+
+ KEYPOINT NUMBER =      8    0.300000      0.466160E-01 -0.466160E-01
+
+ KEYPOINT NUMBER =      9    0.284540     -0.714178E-01 -0.714178E-01
+
+ KEYPOINT NUMBER =     10    0.300000     -0.714178E-01 -0.714178E-01
+
+ KEYPOINT NUMBER =     11    0.300000     -0.466160E-01 -0.466160E-01
+
+ KEYPOINT NUMBER =     12    0.300000     -0.549599E-01 -0.549599E-01
+
+ KEYPOINT NUMBER =     13    0.284540     -0.714178E-01  0.714178E-01
+
+ KEYPOINT NUMBER =     14    0.300000     -0.714178E-01  0.714178E-01
+
+ KEYPOINT NUMBER =     15    0.300000     -0.466160E-01  0.466160E-01
+
+ KEYPOINT NUMBER =     16    0.300000     -0.549599E-01  0.549599E-01
+
+ KEYPOINT NUMBER =     17    0.284540      0.714178E-01  0.714178E-01
+
+ KEYPOINT NUMBER =     18    0.300000      0.714178E-01  0.714178E-01
+
+ KEYPOINT NUMBER =     19    0.300000      0.549599E-01  0.549599E-01
+
+ KEYPOINT NUMBER =     20    0.300000      0.466160E-01  0.466160E-01
+
+ KEYPOINT NUMBER =     21    0.325000      0.549599E-01 -0.549599E-01
+
+ KEYPOINT NUMBER =     22    0.312500      0.549599E-01 -0.549599E-01
+
+ KEYPOINT NUMBER =     23    0.325000      0.466160E-01 -0.466160E-01
+
+ KEYPOINT NUMBER =     24    0.312500      0.466160E-01 -0.466160E-01
+
+ KEYPOINT NUMBER =     25    0.325000     -0.466160E-01 -0.466160E-01
+
+ KEYPOINT NUMBER =     26    0.312500     -0.466160E-01 -0.466160E-01
+
+ KEYPOINT NUMBER =     27    0.325000     -0.549599E-01 -0.549599E-01
+
+ KEYPOINT NUMBER =     28    0.312500     -0.549599E-01 -0.549599E-01
+
+ KEYPOINT NUMBER =     29    0.325000     -0.466160E-01  0.466160E-01
+
+ KEYPOINT NUMBER =     30    0.312500     -0.466160E-01  0.466160E-01
+
+ KEYPOINT NUMBER =     31    0.325000     -0.549599E-01  0.549599E-01
+
+ KEYPOINT NUMBER =     32    0.312500     -0.549599E-01  0.549599E-01
+
+ KEYPOINT NUMBER =     33    0.325000      0.549599E-01  0.549599E-01
+
+ KEYPOINT NUMBER =     34    0.312500      0.549599E-01  0.549599E-01
+
+ KEYPOINT NUMBER =     35    0.325000      0.466160E-01  0.466160E-01
+
+ KEYPOINT NUMBER =     36    0.312500      0.466160E-01  0.466160E-01
+
+ KEYPOINT NUMBER =     37    0.325000     -0.500000E-01  0.918485E-17
+
+ KEYPOINT NUMBER =     38    0.375000     -0.500000E-01  0.918485E-17
+
+ KEYPOINT NUMBER =     39    0.325000      0.915009E-01 -0.801859E-01
+
+ KEYPOINT NUMBER =     40    0.325000      0.801859E-01 -0.915009E-01
+
+ KEYPOINT NUMBER =     41    0.325000      0.801859E-01 -0.688709E-01
+
+ KEYPOINT NUMBER =     42    0.325000      0.688709E-01 -0.801859E-01
+
+ KEYPOINT NUMBER =     43    0.325000     -0.688709E-01 -0.801859E-01
+
+ KEYPOINT NUMBER =     44    0.325000     -0.801859E-01 -0.915009E-01
+
+ KEYPOINT NUMBER =     45    0.325000     -0.915009E-01 -0.801859E-01
+
+ KEYPOINT NUMBER =     46    0.325000     -0.801859E-01 -0.688709E-01
+
+ KEYPOINT NUMBER =     47    0.325000     -0.688709E-01  0.801859E-01
+
+ KEYPOINT NUMBER =     48    0.325000     -0.801859E-01  0.688709E-01
+
+ KEYPOINT NUMBER =     49    0.325000     -0.801859E-01  0.915009E-01
+
+ KEYPOINT NUMBER =     50    0.325000     -0.915009E-01  0.801859E-01
+
+ KEYPOINT NUMBER =     51    0.325000      0.801859E-01  0.688709E-01
+
+ KEYPOINT NUMBER =     52    0.325000      0.915009E-01  0.801859E-01
+
+ KEYPOINT NUMBER =     53    0.325000      0.801859E-01  0.915009E-01
+
+ KEYPOINT NUMBER =     54    0.325000      0.688709E-01  0.801859E-01
+
+ KEYPOINT NUMBER =     55    0.312500      0.915009E-01 -0.801859E-01
+
+ KEYPOINT NUMBER =     56    0.300500      0.915009E-01 -0.801859E-01
+
+ KEYPOINT NUMBER =     57    0.312500      0.801859E-01 -0.915009E-01
+
+ KEYPOINT NUMBER =     58    0.300500      0.801859E-01 -0.915009E-01
+
+ KEYPOINT NUMBER =     59    0.312500      0.801859E-01 -0.688709E-01
+
+ KEYPOINT NUMBER =     60    0.300500      0.801859E-01 -0.688709E-01
+
+ KEYPOINT NUMBER =     61    0.312500      0.688709E-01 -0.801859E-01
+
+ KEYPOINT NUMBER =     62    0.300500      0.688709E-01 -0.801859E-01
+
+ KEYPOINT NUMBER =     63    0.312500     -0.688709E-01 -0.801859E-01
+
+ KEYPOINT NUMBER =     64    0.300500     -0.688709E-01 -0.801859E-01
+
+ KEYPOINT NUMBER =     65    0.312500     -0.801859E-01 -0.915009E-01
+
+ KEYPOINT NUMBER =     66    0.300500     -0.801859E-01 -0.915009E-01
+
+ KEYPOINT NUMBER =     67    0.312500     -0.915009E-01 -0.801859E-01
+
+ KEYPOINT NUMBER =     68    0.300500     -0.915009E-01 -0.801859E-01
+
+ KEYPOINT NUMBER =     69    0.312500     -0.801859E-01 -0.688709E-01
+
+ KEYPOINT NUMBER =     70    0.300500     -0.801859E-01 -0.688709E-01
+
+ KEYPOINT NUMBER =     71    0.312500     -0.688709E-01  0.801859E-01
+
+ KEYPOINT NUMBER =     72    0.300500     -0.688709E-01  0.801859E-01
+
+ KEYPOINT NUMBER =     73    0.312500     -0.801859E-01  0.688709E-01
+
+ KEYPOINT NUMBER =     74    0.300500     -0.801859E-01  0.688709E-01
+
+ KEYPOINT NUMBER =     75    0.312500     -0.801859E-01  0.915009E-01
+
+ KEYPOINT NUMBER =     76    0.300500     -0.801859E-01  0.915009E-01
+
+ KEYPOINT NUMBER =     77    0.312500     -0.915009E-01  0.801859E-01
+
+ KEYPOINT NUMBER =     78    0.300500     -0.915009E-01  0.801859E-01
+
+ KEYPOINT NUMBER =     79    0.312500      0.801859E-01  0.688709E-01
+
+ KEYPOINT NUMBER =     80    0.300500      0.801859E-01  0.688709E-01
+
+ KEYPOINT NUMBER =     81    0.312500      0.915009E-01  0.801859E-01
+
+ KEYPOINT NUMBER =     82    0.300500      0.915009E-01  0.801859E-01
+
+ KEYPOINT NUMBER =     83    0.312500      0.801859E-01  0.915009E-01
+
+ KEYPOINT NUMBER =     84    0.300500      0.801859E-01  0.915009E-01
+
+ KEYPOINT NUMBER =     85    0.312500      0.688709E-01  0.801859E-01
+
+ KEYPOINT NUMBER =     86    0.300500      0.688709E-01  0.801859E-01
+
+ KEYPOINT NUMBER =     87    0.492810       0.00000       0.00000    
+
+ KEYPOINT NUMBER =     88    0.325000      0.470000E-01   0.00000    
+
+ KEYPOINT NUMBER =     89    0.300000      0.470000E-01   0.00000    
+
+ KEYPOINT NUMBER =     90    0.300257E-02   0.00000       0.00000    
+
+ KEYPOINT NUMBER =     91    0.300500      0.711337E-01 -0.824487E-01
+
+ KEYPOINT NUMBER =     92    0.300500      0.824487E-01 -0.711337E-01
+
+ KEYPOINT NUMBER =     93    0.300500      0.824487E-01 -0.937637E-01
+
+ KEYPOINT NUMBER =     94    0.300500      0.937637E-01 -0.824487E-01
+
+ KEYPOINT NUMBER =     95    0.300500     -0.824487E-01 -0.711337E-01
+
+ KEYPOINT NUMBER =     96    0.300500     -0.937637E-01 -0.824487E-01
+
+ KEYPOINT NUMBER =     97    0.300500     -0.824487E-01 -0.937637E-01
+
+ KEYPOINT NUMBER =     98    0.300500     -0.711337E-01 -0.824487E-01
+
+ KEYPOINT NUMBER =     99    0.300500     -0.937637E-01  0.824487E-01
+
+ KEYPOINT NUMBER =    100    0.300500     -0.824487E-01  0.937637E-01
+
+ KEYPOINT NUMBER =    101    0.300500     -0.824487E-01  0.711337E-01
+
+ KEYPOINT NUMBER =    102    0.300500     -0.711337E-01  0.824487E-01
+
+ KEYPOINT NUMBER =    103    0.300500      0.711337E-01  0.824487E-01
+
+ KEYPOINT NUMBER =    104    0.300500      0.824487E-01  0.937637E-01
+
+ KEYPOINT NUMBER =    105    0.300500      0.937637E-01  0.824487E-01
+
+ KEYPOINT NUMBER =    106    0.300500      0.824487E-01  0.711337E-01
+
+ KEYPOINT NUMBER =    107    0.500000       0.00000       0.00000    
+
+ KEYPOINT NUMBER =    108    0.312500      0.711337E-01 -0.824487E-01
+
+ KEYPOINT NUMBER =    109    0.312500      0.824487E-01 -0.711337E-01
+
+ KEYPOINT NUMBER =    110    0.312500      0.824487E-01 -0.937637E-01
+
+ KEYPOINT NUMBER =    111    0.312500      0.937637E-01 -0.824487E-01
+
+ KEYPOINT NUMBER =    112    0.312500     -0.824487E-01 -0.711337E-01
+
+ KEYPOINT NUMBER =    113    0.312500     -0.937637E-01 -0.824487E-01
+
+ KEYPOINT NUMBER =    114    0.312500     -0.824487E-01 -0.937637E-01
+
+ KEYPOINT NUMBER =    115    0.312500     -0.711337E-01 -0.824487E-01
+
+ KEYPOINT NUMBER =    116    0.312500     -0.937637E-01  0.824487E-01
+
+ KEYPOINT NUMBER =    117    0.312500     -0.824487E-01  0.937637E-01
+
+ KEYPOINT NUMBER =    118    0.312500     -0.824487E-01  0.711337E-01
+
+ KEYPOINT NUMBER =    119    0.312500     -0.711337E-01  0.824487E-01
+
+ KEYPOINT NUMBER =    120    0.312500      0.711337E-01  0.824487E-01
+
+ KEYPOINT NUMBER =    121    0.312500      0.824487E-01  0.937637E-01
+
+ KEYPOINT NUMBER =    122    0.312500      0.937637E-01  0.824487E-01
+
+ KEYPOINT NUMBER =    123    0.312500      0.824487E-01  0.711337E-01
+
+ KEYPOINT NUMBER =    124    0.375000      0.500000E-01   0.00000    
+
+ KEYPOINT NUMBER =    125    0.258500      0.813173E-01 -0.813173E-01
+
+ KEYPOINT NUMBER =    126    0.300500      0.912168E-01 -0.912168E-01
+
+ KEYPOINT NUMBER =    127    0.325000      0.518132E-01 -0.518132E-01
+
+ KEYPOINT NUMBER =    128    0.325000      0.601571E-01 -0.601571E-01
+
+ KEYPOINT NUMBER =    129    0.325000      0.711337E-01 -0.824487E-01
+
+ KEYPOINT NUMBER =    130    0.325000      0.824487E-01 -0.711337E-01
+
+ KEYPOINT NUMBER =    131    0.325000      0.824487E-01 -0.937637E-01
+
+ KEYPOINT NUMBER =    132    0.325000      0.937637E-01 -0.824487E-01
+
+ KEYPOINT NUMBER =    133    0.258500     -0.813173E-01 -0.813173E-01
+
+ KEYPOINT NUMBER =    134    0.300500     -0.912168E-01 -0.912168E-01
+
+ KEYPOINT NUMBER =    135    0.325000     -0.824487E-01 -0.711337E-01
+
+ KEYPOINT NUMBER =    136    0.325000     -0.937637E-01 -0.824487E-01
+
+ KEYPOINT NUMBER =    137    0.325000     -0.824487E-01 -0.937637E-01
+
+ KEYPOINT NUMBER =    138    0.325000     -0.601571E-01 -0.601571E-01
+
+ KEYPOINT NUMBER =    139    0.325000     -0.518132E-01 -0.518132E-01
+
+ KEYPOINT NUMBER =    140    0.325000     -0.711337E-01 -0.824487E-01
+
+ KEYPOINT NUMBER =    141    0.258500     -0.813173E-01  0.813173E-01
+
+ KEYPOINT NUMBER =    142    0.300500     -0.912168E-01  0.912168E-01
+
+ KEYPOINT NUMBER =    143    0.325000     -0.937637E-01  0.824487E-01
+
+ KEYPOINT NUMBER =    144    0.325000     -0.824487E-01  0.937637E-01
+
+ KEYPOINT NUMBER =    145    0.325000     -0.824487E-01  0.711337E-01
+
+ KEYPOINT NUMBER =    146    0.325000     -0.711337E-01  0.824487E-01
+
+ KEYPOINT NUMBER =    147    0.325000     -0.601571E-01  0.601571E-01
+
+ KEYPOINT NUMBER =    148    0.325000     -0.518132E-01  0.518132E-01
+
+ KEYPOINT NUMBER =    149    0.258500      0.813173E-01  0.813173E-01
+
+ KEYPOINT NUMBER =    150    0.300500      0.912168E-01  0.912168E-01
+
+ KEYPOINT NUMBER =    151    0.325000      0.711337E-01  0.824487E-01
+
+ KEYPOINT NUMBER =    152    0.325000      0.518132E-01  0.518132E-01
+
+ KEYPOINT NUMBER =    153    0.325000      0.601571E-01  0.601571E-01
+
+ KEYPOINT NUMBER =    154    0.325000      0.824487E-01  0.937637E-01
+
+ KEYPOINT NUMBER =    155    0.325000      0.937637E-01  0.824487E-01
+
+ KEYPOINT NUMBER =    156    0.325000      0.824487E-01  0.711337E-01
+
+ KEYPOINT NUMBER =    157    0.325000      0.500000E-01  0.144595E-14
+
+ KEYPOINT NUMBER =    158    0.312500      0.518132E-01 -0.518132E-01
+
+ KEYPOINT NUMBER =    159    0.312500      0.601571E-01 -0.601571E-01
+
+ KEYPOINT NUMBER =    160    0.325000      0.673448E-01 -0.821940E-01
+
+ KEYPOINT NUMBER =    161    0.300500      0.673448E-01 -0.821940E-01
+
+ KEYPOINT NUMBER =    162    0.284540      0.912168E-01 -0.912168E-01
+
+ KEYPOINT NUMBER =    163    0.300000      0.912168E-01 -0.912168E-01
+
+ KEYPOINT NUMBER =    164    0.300500      0.821940E-01 -0.673448E-01
+
+ KEYPOINT NUMBER =    165    0.325000      0.821940E-01 -0.673448E-01
+
+ KEYPOINT NUMBER =    166    0.325000      0.462946E-01 -0.314454E-01
+
+ KEYPOINT NUMBER =    167    0.325000      0.447857E-01 -0.222315E-01
+
+ KEYPOINT NUMBER =    168    0.325000      0.222315E-01 -0.447857E-01
+
+ KEYPOINT NUMBER =    169    0.325000      0.314454E-01 -0.462946E-01
+
+ KEYPOINT NUMBER =    170    0.324850      0.222315E-01 -0.447857E-01
+
+ KEYPOINT NUMBER =    171    0.312500     -0.601571E-01 -0.601571E-01
+
+ KEYPOINT NUMBER =    172    0.312500     -0.518132E-01 -0.518132E-01
+
+ KEYPOINT NUMBER =    173    0.325000     -0.821940E-01 -0.673448E-01
+
+ KEYPOINT NUMBER =    174    0.300500     -0.821940E-01 -0.673448E-01
+
+ KEYPOINT NUMBER =    175    0.284540     -0.912168E-01 -0.912168E-01
+
+ KEYPOINT NUMBER =    176    0.300000     -0.912168E-01 -0.912168E-01
+
+ KEYPOINT NUMBER =    177    0.300500     -0.673448E-01 -0.821940E-01
+
+ KEYPOINT NUMBER =    178    0.325000     -0.673448E-01 -0.821940E-01
+
+ KEYPOINT NUMBER =    179    0.324850     -0.222315E-01 -0.447857E-01
+
+ KEYPOINT NUMBER =    180    0.325000     -0.314454E-01 -0.462946E-01
+
+ KEYPOINT NUMBER =    181    0.325000     -0.222315E-01 -0.447857E-01
+
+ KEYPOINT NUMBER =    182    0.325000     -0.447857E-01 -0.222315E-01
+
+ KEYPOINT NUMBER =    183    0.325000     -0.462946E-01 -0.314454E-01
+
+ KEYPOINT NUMBER =    184    0.324850     -0.447857E-01 -0.222315E-01
+
+ KEYPOINT NUMBER =    185    0.312500     -0.601571E-01  0.601571E-01
+
+ KEYPOINT NUMBER =    186    0.312500     -0.518132E-01  0.518132E-01
+
+ KEYPOINT NUMBER =    187    0.325000     -0.673448E-01  0.821940E-01
+
+ KEYPOINT NUMBER =    188    0.300500     -0.673448E-01  0.821940E-01
+
+ KEYPOINT NUMBER =    189    0.284540     -0.912168E-01  0.912168E-01
+
+ KEYPOINT NUMBER =    190    0.300000     -0.912168E-01  0.912168E-01
+
+ KEYPOINT NUMBER =    191    0.300500     -0.821940E-01  0.673448E-01
+
+ KEYPOINT NUMBER =    192    0.325000     -0.821940E-01  0.673448E-01
+
+ KEYPOINT NUMBER =    193    0.324850     -0.447857E-01  0.222315E-01
+
+ KEYPOINT NUMBER =    194    0.325000     -0.462946E-01  0.314454E-01
+
+ KEYPOINT NUMBER =    195    0.325000     -0.447857E-01  0.222315E-01
+
+ KEYPOINT NUMBER =    196    0.325000     -0.222315E-01  0.447857E-01
+
+ KEYPOINT NUMBER =    197    0.325000     -0.314454E-01  0.462946E-01
+
+ KEYPOINT NUMBER =    198    0.324850     -0.222315E-01  0.447857E-01
+
+ KEYPOINT NUMBER =    199    0.312500      0.518132E-01  0.518132E-01
+
+ KEYPOINT NUMBER =    200    0.312500      0.601571E-01  0.601571E-01
+
+ KEYPOINT NUMBER =    201    0.325000      0.821940E-01  0.673448E-01
+
+ KEYPOINT NUMBER =    202    0.300500      0.821940E-01  0.673448E-01
+
+ KEYPOINT NUMBER =    203    0.284540      0.912168E-01  0.912168E-01
+
+ KEYPOINT NUMBER =    204    0.300000      0.912168E-01  0.912168E-01
+
+ KEYPOINT NUMBER =    205    0.300500      0.673448E-01  0.821940E-01
+
+ KEYPOINT NUMBER =    206    0.325000      0.673448E-01  0.821940E-01
+
+ KEYPOINT NUMBER =    207    0.324850      0.222315E-01  0.447857E-01
+
+ KEYPOINT NUMBER =    208    0.325000      0.314454E-01  0.462946E-01
+
+ KEYPOINT NUMBER =    209    0.325000      0.222315E-01  0.447857E-01
+
+ KEYPOINT NUMBER =    210    0.325000      0.447857E-01  0.222315E-01
+
+ KEYPOINT NUMBER =    211    0.325000      0.462946E-01  0.314454E-01
+
+ KEYPOINT NUMBER =    212    0.324850      0.447857E-01 -0.222315E-01
+
+ KEYPOINT NUMBER =    213    0.324850      0.500000E-01   0.00000    
+
+ KEYPOINT NUMBER =    214    0.324850      0.447857E-01  0.222315E-01
+
+ KEYPOINT NUMBER =    215    0.300150      0.447857E-01 -0.222315E-01
+
+ KEYPOINT NUMBER =    216    0.300000      0.518132E-01 -0.518132E-01
+
+ KEYPOINT NUMBER =    217    0.300000      0.601571E-01 -0.601571E-01
+
+ KEYPOINT NUMBER =    218    0.300000      0.314454E-01 -0.462946E-01
+
+ KEYPOINT NUMBER =    219    0.300000      0.673448E-01 -0.821940E-01
+
+ KEYPOINT NUMBER =    220    0.300000      0.821940E-01 -0.673448E-01
+
+ KEYPOINT NUMBER =    221    0.300000      0.462946E-01 -0.314454E-01
+
+ KEYPOINT NUMBER =    222    0.300150     -0.222315E-01 -0.447857E-01
+
+ KEYPOINT NUMBER =    223    0.300150      0.222315E-01 -0.447857E-01
+
+ KEYPOINT NUMBER =    224    0.300000     -0.601571E-01 -0.601571E-01
+
+ KEYPOINT NUMBER =    225    0.300000     -0.518132E-01 -0.518132E-01
+
+ KEYPOINT NUMBER =    226    0.300000     -0.462946E-01 -0.314454E-01
+
+ KEYPOINT NUMBER =    227    0.300000     -0.821940E-01 -0.673448E-01
+
+ KEYPOINT NUMBER =    228    0.300000     -0.673448E-01 -0.821940E-01
+
+ KEYPOINT NUMBER =    229    0.300000     -0.314454E-01 -0.462946E-01
+
+ KEYPOINT NUMBER =    230    0.300150     -0.447857E-01  0.222315E-01
+
+ KEYPOINT NUMBER =    231    0.300150     -0.447857E-01 -0.222315E-01
+
+ KEYPOINT NUMBER =    232    0.300000     -0.601571E-01  0.601571E-01
+
+ KEYPOINT NUMBER =    233    0.300000     -0.518132E-01  0.518132E-01
+
+ KEYPOINT NUMBER =    234    0.300000     -0.314454E-01  0.462946E-01
+
+ KEYPOINT NUMBER =    235    0.300000     -0.673448E-01  0.821940E-01
+
+ KEYPOINT NUMBER =    236    0.300000     -0.821940E-01  0.673448E-01
+
+ KEYPOINT NUMBER =    237    0.300000     -0.462946E-01  0.314454E-01
+
+ KEYPOINT NUMBER =    238    0.300150     -0.222315E-01  0.447857E-01
+
+ KEYPOINT NUMBER =    239    0.300150      0.222315E-01  0.447857E-01
+
+ KEYPOINT NUMBER =    240    0.300000      0.518132E-01  0.518132E-01
+
+ KEYPOINT NUMBER =    241    0.300000      0.601571E-01  0.601571E-01
+
+ KEYPOINT NUMBER =    242    0.300000      0.462946E-01  0.314454E-01
+
+ KEYPOINT NUMBER =    243    0.300000      0.821940E-01  0.673448E-01
+
+ KEYPOINT NUMBER =    244    0.300000      0.673448E-01  0.821940E-01
+
+ KEYPOINT NUMBER =    245    0.300000      0.314454E-01  0.462946E-01
+
+ KEYPOINT NUMBER =    246    0.300150      0.447857E-01  0.222315E-01
+
+ KEYPOINT NUMBER =    247    0.300150      0.500000E-01   0.00000    
+
+ KEYPOINT NUMBER =    248    0.300000      0.447857E-01  0.222315E-01
+
+ KEYPOINT NUMBER =    249    0.300000      0.222315E-01  0.447857E-01
+
+ KEYPOINT NUMBER =    250    0.300000     -0.222315E-01  0.447857E-01
+
+ KEYPOINT NUMBER =    251    0.300000     -0.447857E-01  0.222315E-01
+
+ KEYPOINT NUMBER =    252    0.300000     -0.447857E-01 -0.222315E-01
+
+ KEYPOINT NUMBER =    253    0.300000     -0.222315E-01 -0.447857E-01
+
+ KEYPOINT NUMBER =    254    0.300000      0.222315E-01 -0.447857E-01
+
+ KEYPOINT NUMBER =    255    0.300000      0.447857E-01 -0.222315E-01
+
+ KEYPOINT NUMBER =    256    0.300000      0.500000E-01  0.142819E-14
+
+ KEYPOINT NUMBER =    257    0.125000      0.500000E-01   0.00000    
+
+ KEYPOINT NUMBER =    258     0.00000       0.00000       0.00000    
+
+ LINE NUMBER    1 edge typ  1 keypts   90    1
+
+ LINE NUMBER    2 edge typ  1 keypts    2   87
+
+ LINE NUMBER    3 edge typ  1 keypts  258    4
+
+ LINE NUMBER    4 edge typ  1 keypts    5  125
+
+ LINE NUMBER    5 edge typ  1 keypts    9  133
+
+ LINE NUMBER    6 edge typ  1 keypts   13  141
+
+ LINE NUMBER    7 edge typ  1 keypts   17  149
+
+ LINE NUMBER    8 edge typ  1 keypts   38  107
+
+ LINE NUMBER    9 edge typ  1 keypts    4    3
+
+ LINE NUMBER   10 edge typ  1 keypts    6    5
+
+ LINE NUMBER   11 edge typ  1 keypts    7   22
+
+ LINE NUMBER   12 edge typ  1 keypts    8   24
+
+ LINE NUMBER   13 edge typ  1 keypts   10    9
+
+ LINE NUMBER   14 edge typ  1 keypts   11   26
+
+ LINE NUMBER   15 edge typ  1 keypts   12   28
+
+ LINE NUMBER   16 edge typ  1 keypts   14   13
+
+ LINE NUMBER   17 edge typ  1 keypts   15   30
+
+ LINE NUMBER   18 edge typ  1 keypts   16   32
+
+ LINE NUMBER   19 edge typ  1 keypts   18   17
+
+ LINE NUMBER   20 edge typ  1 keypts   19   34
+
+ LINE NUMBER   21 edge typ  1 keypts   20   36
+
+ LINE NUMBER   22 edge typ  1 keypts   21   22
+
+ LINE NUMBER   23 edge typ  1 keypts   23   24
+
+ LINE NUMBER   24 edge typ  1 keypts   25   26
+
+ LINE NUMBER   25 edge typ  1 keypts   27   28
+
+ LINE NUMBER   26 edge typ  1 keypts   29   30
+
+ LINE NUMBER   27 edge typ  1 keypts   31   32
+
+ LINE NUMBER   28 edge typ  1 keypts   33   34
+
+ LINE NUMBER   29 edge typ  1 keypts   35   36
+
+ LINE NUMBER   30 edge typ  1 keypts   37   38
+
+ LINE NUMBER   31 edge typ  1 keypts   39   55
+
+ LINE NUMBER   32 edge typ  1 keypts   40   57
+
+ LINE NUMBER   33 edge typ  1 keypts   41   59
+
+ LINE NUMBER   34 edge typ  1 keypts   42   61
+
+ LINE NUMBER   35 edge typ  1 keypts   43   63
+
+ LINE NUMBER   36 edge typ  1 keypts   44   65
+
+ LINE NUMBER   37 edge typ  1 keypts   45   67
+
+ LINE NUMBER   38 edge typ  1 keypts   46   69
+
+ LINE NUMBER   39 edge typ  1 keypts   47   71
+
+ LINE NUMBER   40 edge typ  1 keypts   48   73
+
+ LINE NUMBER   41 edge typ  1 keypts   49   75
+
+ LINE NUMBER   42 edge typ  1 keypts   50   77
+
+ LINE NUMBER   43 edge typ  1 keypts   51   79
+
+ LINE NUMBER   44 edge typ  1 keypts   52   81
+
+ LINE NUMBER   45 edge typ  1 keypts   53   83
+
+ LINE NUMBER   46 edge typ  1 keypts   54   85
+
+ LINE NUMBER   47 edge typ  1 keypts   56   55
+
+ LINE NUMBER   48 edge typ  1 keypts   58   57
+
+ LINE NUMBER   49 edge typ  1 keypts   60   59
+
+ LINE NUMBER   50 edge typ  1 keypts   62   61
+
+ LINE NUMBER   51 edge typ  1 keypts   64   63
+
+ LINE NUMBER   52 edge typ  1 keypts   66   65
+
+ LINE NUMBER   53 edge typ  1 keypts   68   67
+
+ LINE NUMBER   54 edge typ  1 keypts   70   69
+
+ LINE NUMBER   55 edge typ  1 keypts   72   71
+
+ LINE NUMBER   56 edge typ  1 keypts   74   73
+
+ LINE NUMBER   57 edge typ  1 keypts   76   75
+
+ LINE NUMBER   58 edge typ  1 keypts   78   77
+
+ LINE NUMBER   59 edge typ  1 keypts   80   79
+
+ LINE NUMBER   60 edge typ  1 keypts   82   81
+
+ LINE NUMBER   61 edge typ  1 keypts   84   83
+
+ LINE NUMBER   62 edge typ  1 keypts   86   85
+
+ LINE NUMBER   63 edge typ  1 keypts   88   87
+
+ LINE NUMBER   64 edge typ  1 keypts   88    2
+
+ LINE NUMBER   65 edge typ  1 keypts    2   88
+
+ LINE NUMBER   66 edge typ  1 keypts   89    1
+
+ LINE NUMBER   67 edge typ  1 keypts    1   89
+
+ LINE NUMBER   68 edge typ  1 keypts   90   89
+
+ LINE NUMBER   69 edge typ  1 keypts   91   62
+
+ LINE NUMBER   70 edge typ  1 keypts   62   91
+
+ LINE NUMBER   71 edge typ  1 keypts  108   91
+
+ LINE NUMBER   72 edge typ  1 keypts   92   60
+
+ LINE NUMBER   73 edge typ  1 keypts   60   92
+
+ LINE NUMBER   74 edge typ  1 keypts  109   92
+
+ LINE NUMBER   75 edge typ  1 keypts   93   58
+
+ LINE NUMBER   76 edge typ  1 keypts   58   93
+
+ LINE NUMBER   77 edge typ  1 keypts  110   93
+
+ LINE NUMBER   78 edge typ  1 keypts   94   56
+
+ LINE NUMBER   79 edge typ  1 keypts   56   94
+
+ LINE NUMBER   80 edge typ  1 keypts  111   94
+
+ LINE NUMBER   81 edge typ  1 keypts   95   70
+
+ LINE NUMBER   82 edge typ  1 keypts   70   95
+
+ LINE NUMBER   83 edge typ  1 keypts  112   95
+
+ LINE NUMBER   84 edge typ  1 keypts   96   68
+
+ LINE NUMBER   85 edge typ  1 keypts   68   96
+
+ LINE NUMBER   86 edge typ  1 keypts  113   96
+
+ LINE NUMBER   87 edge typ  1 keypts   97   66
+
+ LINE NUMBER   88 edge typ  1 keypts   66   97
+
+ LINE NUMBER   89 edge typ  1 keypts  114   97
+
+ LINE NUMBER   90 edge typ  1 keypts   98   64
+
+ LINE NUMBER   91 edge typ  1 keypts   64   98
+
+ LINE NUMBER   92 edge typ  1 keypts  115   98
+
+ LINE NUMBER   93 edge typ  1 keypts   99   78
+
+ LINE NUMBER   94 edge typ  1 keypts   78   99
+
+ LINE NUMBER   95 edge typ  1 keypts  116   99
+
+ LINE NUMBER   96 edge typ  1 keypts  100   76
+
+ LINE NUMBER   97 edge typ  1 keypts   76  100
+
+ LINE NUMBER   98 edge typ  1 keypts  117  100
+
+ LINE NUMBER   99 edge typ  1 keypts  101   74
+
+ LINE NUMBER  100 edge typ  1 keypts   74  101
+
+ LINE NUMBER  101 edge typ  1 keypts  118  101
+
+ LINE NUMBER  102 edge typ  1 keypts  102   72
+
+ LINE NUMBER  103 edge typ  1 keypts   72  102
+
+ LINE NUMBER  104 edge typ  1 keypts  119  102
+
+ LINE NUMBER  105 edge typ  1 keypts  103   86
+
+ LINE NUMBER  106 edge typ  1 keypts   86  103
+
+ LINE NUMBER  107 edge typ  1 keypts  120  103
+
+ LINE NUMBER  108 edge typ  1 keypts  104   84
+
+ LINE NUMBER  109 edge typ  1 keypts   84  104
+
+ LINE NUMBER  110 edge typ  1 keypts  121  104
+
+ LINE NUMBER  111 edge typ  1 keypts  105   82
+
+ LINE NUMBER  112 edge typ  1 keypts   82  105
+
+ LINE NUMBER  113 edge typ  1 keypts  122  105
+
+ LINE NUMBER  114 edge typ  1 keypts  106   80
+
+ LINE NUMBER  115 edge typ  1 keypts   80  106
+
+ LINE NUMBER  116 edge typ  1 keypts  123  106
+
+ LINE NUMBER  117 edge typ  1 keypts  124  107
+
+ LINE NUMBER  118 edge typ  1 keypts  108  129
+
+ LINE NUMBER  119 edge typ  1 keypts  108   61
+
+ LINE NUMBER  120 edge typ  1 keypts   61  108
+
+ LINE NUMBER  121 edge typ  1 keypts  109  130
+
+ LINE NUMBER  122 edge typ  1 keypts  109   59
+
+ LINE NUMBER  123 edge typ  1 keypts   59  109
+
+ LINE NUMBER  124 edge typ  1 keypts  110  131
+
+ LINE NUMBER  125 edge typ  1 keypts  110   57
+
+ LINE NUMBER  126 edge typ  1 keypts   57  110
+
+ LINE NUMBER  127 edge typ  1 keypts  111  132
+
+ LINE NUMBER  128 edge typ  1 keypts  111   55
+
+ LINE NUMBER  129 edge typ  1 keypts   55  111
+
+ LINE NUMBER  130 edge typ  1 keypts  112  135
+
+ LINE NUMBER  131 edge typ  1 keypts  112   69
+
+ LINE NUMBER  132 edge typ  1 keypts   69  112
+
+ LINE NUMBER  133 edge typ  1 keypts  113  136
+
+ LINE NUMBER  134 edge typ  1 keypts  113   67
+
+ LINE NUMBER  135 edge typ  1 keypts   67  113
+
+ LINE NUMBER  136 edge typ  1 keypts  114  137
+
+ LINE NUMBER  137 edge typ  1 keypts  114   65
+
+ LINE NUMBER  138 edge typ  1 keypts   65  114
+
+ LINE NUMBER  139 edge typ  1 keypts  115  140
+
+ LINE NUMBER  140 edge typ  1 keypts  115   63
+
+ LINE NUMBER  141 edge typ  1 keypts   63  115
+
+ LINE NUMBER  142 edge typ  1 keypts  116  143
+
+ LINE NUMBER  143 edge typ  1 keypts  116   77
+
+ LINE NUMBER  144 edge typ  1 keypts   77  116
+
+ LINE NUMBER  145 edge typ  1 keypts  117  144
+
+ LINE NUMBER  146 edge typ  1 keypts  117   75
+
+ LINE NUMBER  147 edge typ  1 keypts   75  117
+
+ LINE NUMBER  148 edge typ  1 keypts  118  145
+
+ LINE NUMBER  149 edge typ  1 keypts  118   73
+
+ LINE NUMBER  150 edge typ  1 keypts   73  118
+
+ LINE NUMBER  151 edge typ  1 keypts  119  146
+
+ LINE NUMBER  152 edge typ  1 keypts  119   71
+
+ LINE NUMBER  153 edge typ  1 keypts   71  119
+
+ LINE NUMBER  154 edge typ  1 keypts  120  151
+
+ LINE NUMBER  155 edge typ  1 keypts  120   85
+
+ LINE NUMBER  156 edge typ  1 keypts   85  120
+
+ LINE NUMBER  157 edge typ  1 keypts  121  154
+
+ LINE NUMBER  158 edge typ  1 keypts  121   83
+
+ LINE NUMBER  159 edge typ  1 keypts   83  121
+
+ LINE NUMBER  160 edge typ  1 keypts  122  155
+
+ LINE NUMBER  161 edge typ  1 keypts  122   81
+
+ LINE NUMBER  162 edge typ  1 keypts   81  122
+
+ LINE NUMBER  163 edge typ  1 keypts  123  156
+
+ LINE NUMBER  164 edge typ  1 keypts  123   79
+
+ LINE NUMBER  165 edge typ  1 keypts   79  123
+
+ LINE NUMBER  166 edge typ  1 keypts  124   38
+
+ LINE NUMBER  167 edge typ  1 keypts   38  124
+
+ LINE NUMBER  168 edge typ  1 keypts  157  124
+
+ LINE NUMBER  169 edge typ  1 keypts  158  127
+
+ LINE NUMBER  170 edge typ  1 keypts  159  128
+
+ LINE NUMBER  171 edge typ  1 keypts  162  125
+
+ LINE NUMBER  172 edge typ  1 keypts  126  163
+
+ LINE NUMBER  173 edge typ  1 keypts  126  164
+
+ LINE NUMBER  174 edge typ  1 keypts  161  126
+
+ LINE NUMBER  175 edge typ  1 keypts  127   23
+
+ LINE NUMBER  176 edge typ  1 keypts   23  127
+
+ LINE NUMBER  177 edge typ  1 keypts  128   21
+
+ LINE NUMBER  178 edge typ  1 keypts   21  128
+
+ LINE NUMBER  179 edge typ  1 keypts  129   42
+
+ LINE NUMBER  180 edge typ  1 keypts   42  129
+
+ LINE NUMBER  181 edge typ  1 keypts  130   41
+
+ LINE NUMBER  182 edge typ  1 keypts   41  130
+
+ LINE NUMBER  183 edge typ  1 keypts  131   40
+
+ LINE NUMBER  184 edge typ  1 keypts   40  131
+
+ LINE NUMBER  185 edge typ  1 keypts  132   39
+
+ LINE NUMBER  186 edge typ  1 keypts   39  132
+
+ LINE NUMBER  187 edge typ  1 keypts  160  165
+
+ LINE NUMBER  188 edge typ  1 keypts  168  167
+
+ LINE NUMBER  189 edge typ  1 keypts  171  138
+
+ LINE NUMBER  190 edge typ  1 keypts  172  139
+
+ LINE NUMBER  191 edge typ  1 keypts  175  133
+
+ LINE NUMBER  192 edge typ  1 keypts  134  176
+
+ LINE NUMBER  193 edge typ  1 keypts  134  177
+
+ LINE NUMBER  194 edge typ  1 keypts  174  134
+
+ LINE NUMBER  195 edge typ  1 keypts  168  181
+
+ LINE NUMBER  196 edge typ  1 keypts  135   46
+
+ LINE NUMBER  197 edge typ  1 keypts   46  135
+
+ LINE NUMBER  198 edge typ  1 keypts  136   45
+
+ LINE NUMBER  199 edge typ  1 keypts   45  136
+
+ LINE NUMBER  200 edge typ  1 keypts  137   44
+
+ LINE NUMBER  201 edge typ  1 keypts   44  137
+
+ LINE NUMBER  202 edge typ  1 keypts  138   27
+
+ LINE NUMBER  203 edge typ  1 keypts   27  138
+
+ LINE NUMBER  204 edge typ  1 keypts  139   25
+
+ LINE NUMBER  205 edge typ  1 keypts   25  139
+
+ LINE NUMBER  206 edge typ  1 keypts  140   43
+
+ LINE NUMBER  207 edge typ  1 keypts   43  140
+
+ LINE NUMBER  208 edge typ  1 keypts  173  178
+
+ LINE NUMBER  209 edge typ  1 keypts  182  181
+
+ LINE NUMBER  210 edge typ  1 keypts  185  147
+
+ LINE NUMBER  211 edge typ  1 keypts  186  148
+
+ LINE NUMBER  212 edge typ  1 keypts  189  141
+
+ LINE NUMBER  213 edge typ  1 keypts  142  190
+
+ LINE NUMBER  214 edge typ  1 keypts  142  191
+
+ LINE NUMBER  215 edge typ  1 keypts  188  142
+
+ LINE NUMBER  216 edge typ  1 keypts  182   37
+
+ LINE NUMBER  217 edge typ  1 keypts   37  195
+
+ LINE NUMBER  218 edge typ  1 keypts  143   50
+
+ LINE NUMBER  219 edge typ  1 keypts   50  143
+
+ LINE NUMBER  220 edge typ  1 keypts  144   49
+
+ LINE NUMBER  221 edge typ  1 keypts   49  144
+
+ LINE NUMBER  222 edge typ  1 keypts  145   48
+
+ LINE NUMBER  223 edge typ  1 keypts   48  145
+
+ LINE NUMBER  224 edge typ  1 keypts  146   47
+
+ LINE NUMBER  225 edge typ  1 keypts   47  146
+
+ LINE NUMBER  226 edge typ  1 keypts  147   31
+
+ LINE NUMBER  227 edge typ  1 keypts   31  147
+
+ LINE NUMBER  228 edge typ  1 keypts  148   29
+
+ LINE NUMBER  229 edge typ  1 keypts   29  148
+
+ LINE NUMBER  230 edge typ  1 keypts  187  192
+
+ LINE NUMBER  231 edge typ  1 keypts  196  195
+
+ LINE NUMBER  232 edge typ  1 keypts  199  152
+
+ LINE NUMBER  233 edge typ  1 keypts  200  153
+
+ LINE NUMBER  234 edge typ  1 keypts  203  149
+
+ LINE NUMBER  235 edge typ  1 keypts  150  204
+
+ LINE NUMBER  236 edge typ  1 keypts  150  205
+
+ LINE NUMBER  237 edge typ  1 keypts  202  150
+
+ LINE NUMBER  238 edge typ  1 keypts  196  209
+
+ LINE NUMBER  239 edge typ  1 keypts  151   54
+
+ LINE NUMBER  240 edge typ  1 keypts   54  151
+
+ LINE NUMBER  241 edge typ  1 keypts  152   35
+
+ LINE NUMBER  242 edge typ  1 keypts   35  152
+
+ LINE NUMBER  243 edge typ  1 keypts  153   33
+
+ LINE NUMBER  244 edge typ  1 keypts   33  153
+
+ LINE NUMBER  245 edge typ  1 keypts  154   53
+
+ LINE NUMBER  246 edge typ  1 keypts   53  154
+
+ LINE NUMBER  247 edge typ  1 keypts  155   52
+
+ LINE NUMBER  248 edge typ  1 keypts   52  155
+
+ LINE NUMBER  249 edge typ  1 keypts  156   51
+
+ LINE NUMBER  250 edge typ  1 keypts   51  156
+
+ LINE NUMBER  251 edge typ  1 keypts  201  206
+
+ LINE NUMBER  252 edge typ  1 keypts  210  209
+
+ LINE NUMBER  253 edge typ  1 keypts  157  167
+
+ LINE NUMBER  254 edge typ  1 keypts  210  157
+
+ LINE NUMBER  255 edge typ  1 keypts  213  157
+
+ LINE NUMBER  256 edge typ  1 keypts  158  216
+
+ LINE NUMBER  257 edge typ  1 keypts  158   24
+
+ LINE NUMBER  258 edge typ  1 keypts   24  158
+
+ LINE NUMBER  259 edge typ  1 keypts  159  217
+
+ LINE NUMBER  260 edge typ  1 keypts  159   22
+
+ LINE NUMBER  261 edge typ  1 keypts   22  159
+
+ LINE NUMBER  262 edge typ  1 keypts  160  169
+
+ LINE NUMBER  263 edge typ  1 keypts  161  160
+
+ LINE NUMBER  264 edge typ  1 keypts  219  161
+
+ LINE NUMBER  265 edge typ  1 keypts  162    5
+
+ LINE NUMBER  266 edge typ  1 keypts    5  162
+
+ LINE NUMBER  267 edge typ  1 keypts  163  162
+
+ LINE NUMBER  268 edge typ  1 keypts  220  163
+
+ LINE NUMBER  269 edge typ  1 keypts  163  219
+
+ LINE NUMBER  270 edge typ  1 keypts  164  220
+
+ LINE NUMBER  271 edge typ  1 keypts  165  164
+
+ LINE NUMBER  272 edge typ  1 keypts  166  165
+
+ LINE NUMBER  273 edge typ  1 keypts  212  167
+
+ LINE NUMBER  274 edge typ  1 keypts  166  221
+
+ LINE NUMBER  275 edge typ  1 keypts  167  166
+
+ LINE NUMBER  276 edge typ  1 keypts  218  169
+
+ LINE NUMBER  277 edge typ  1 keypts  170  168
+
+ LINE NUMBER  278 edge typ  1 keypts  169  168
+
+ LINE NUMBER  279 edge typ  1 keypts  179  170
+
+ LINE NUMBER  280 edge typ  1 keypts  223  170
+
+ LINE NUMBER  281 edge typ  1 keypts  171  224
+
+ LINE NUMBER  282 edge typ  1 keypts  171   28
+
+ LINE NUMBER  283 edge typ  1 keypts   28  171
+
+ LINE NUMBER  284 edge typ  1 keypts  172  225
+
+ LINE NUMBER  285 edge typ  1 keypts  172   26
+
+ LINE NUMBER  286 edge typ  1 keypts   26  172
+
+ LINE NUMBER  287 edge typ  1 keypts  173  183
+
+ LINE NUMBER  288 edge typ  1 keypts  174  173
+
+ LINE NUMBER  289 edge typ  1 keypts  227  174
+
+ LINE NUMBER  290 edge typ  1 keypts  175    9
+
+ LINE NUMBER  291 edge typ  1 keypts    9  175
+
+ LINE NUMBER  292 edge typ  1 keypts  176  175
+
+ LINE NUMBER  293 edge typ  1 keypts  228  176
+
+ LINE NUMBER  294 edge typ  1 keypts  176  227
+
+ LINE NUMBER  295 edge typ  1 keypts  177  228
+
+ LINE NUMBER  296 edge typ  1 keypts  178  177
+
+ LINE NUMBER  297 edge typ  1 keypts  180  178
+
+ LINE NUMBER  298 edge typ  1 keypts  179  181
+
+ LINE NUMBER  299 edge typ  1 keypts  222  179
+
+ LINE NUMBER  300 edge typ  1 keypts  180  229
+
+ LINE NUMBER  301 edge typ  1 keypts  181  180
+
+ LINE NUMBER  302 edge typ  1 keypts  226  183
+
+ LINE NUMBER  303 edge typ  1 keypts  184  182
+
+ LINE NUMBER  304 edge typ  1 keypts  183  182
+
+ LINE NUMBER  305 edge typ  1 keypts  193  184
+
+ LINE NUMBER  306 edge typ  1 keypts  231  184
+
+ LINE NUMBER  307 edge typ  1 keypts  185  232
+
+ LINE NUMBER  308 edge typ  1 keypts  185   32
+
+ LINE NUMBER  309 edge typ  1 keypts   32  185
+
+ LINE NUMBER  310 edge typ  1 keypts  186  233
+
+ LINE NUMBER  311 edge typ  1 keypts  186   30
+
+ LINE NUMBER  312 edge typ  1 keypts   30  186
+
+ LINE NUMBER  313 edge typ  1 keypts  187  197
+
+ LINE NUMBER  314 edge typ  1 keypts  188  187
+
+ LINE NUMBER  315 edge typ  1 keypts  235  188
+
+ LINE NUMBER  316 edge typ  1 keypts  189   13
+
+ LINE NUMBER  317 edge typ  1 keypts   13  189
+
+ LINE NUMBER  318 edge typ  1 keypts  190  189
+
+ LINE NUMBER  319 edge typ  1 keypts  236  190
+
+ LINE NUMBER  320 edge typ  1 keypts  190  235
+
+ LINE NUMBER  321 edge typ  1 keypts  191  236
+
+ LINE NUMBER  322 edge typ  1 keypts  192  191
+
+ LINE NUMBER  323 edge typ  1 keypts  194  192
+
+ LINE NUMBER  324 edge typ  1 keypts  193  195
+
+ LINE NUMBER  325 edge typ  1 keypts  230  193
+
+ LINE NUMBER  326 edge typ  1 keypts  194  237
+
+ LINE NUMBER  327 edge typ  1 keypts  195  194
+
+ LINE NUMBER  328 edge typ  1 keypts  234  197
+
+ LINE NUMBER  329 edge typ  1 keypts  198  196
+
+ LINE NUMBER  330 edge typ  1 keypts  197  196
+
+ LINE NUMBER  331 edge typ  1 keypts  207  198
+
+ LINE NUMBER  332 edge typ  1 keypts  238  198
+
+ LINE NUMBER  333 edge typ  1 keypts  199  240
+
+ LINE NUMBER  334 edge typ  1 keypts  199   36
+
+ LINE NUMBER  335 edge typ  1 keypts   36  199
+
+ LINE NUMBER  336 edge typ  1 keypts  200  241
+
+ LINE NUMBER  337 edge typ  1 keypts  200   34
+
+ LINE NUMBER  338 edge typ  1 keypts   34  200
+
+ LINE NUMBER  339 edge typ  1 keypts  201  211
+
+ LINE NUMBER  340 edge typ  1 keypts  202  201
+
+ LINE NUMBER  341 edge typ  1 keypts  243  202
+
+ LINE NUMBER  342 edge typ  1 keypts  203   17
+
+ LINE NUMBER  343 edge typ  1 keypts   17  203
+
+ LINE NUMBER  344 edge typ  1 keypts  204  203
+
+ LINE NUMBER  345 edge typ  1 keypts  244  204
+
+ LINE NUMBER  346 edge typ  1 keypts  204  243
+
+ LINE NUMBER  347 edge typ  1 keypts  205  244
+
+ LINE NUMBER  348 edge typ  1 keypts  206  205
+
+ LINE NUMBER  349 edge typ  1 keypts  208  206
+
+ LINE NUMBER  350 edge typ  1 keypts  209  207
+
+ LINE NUMBER  351 edge typ  1 keypts  207  239
+
+ LINE NUMBER  352 edge typ  1 keypts  208  245
+
+ LINE NUMBER  353 edge typ  1 keypts  209  208
+
+ LINE NUMBER  354 edge typ  1 keypts  242  211
+
+ LINE NUMBER  355 edge typ  1 keypts  214  210
+
+ LINE NUMBER  356 edge typ  1 keypts  211  210
+
+ LINE NUMBER  357 edge typ  1 keypts  215  212
+
+ LINE NUMBER  358 edge typ  1 keypts  212  213
+
+ LINE NUMBER  359 edge typ  1 keypts  213  214
+
+ LINE NUMBER  360 edge typ  1 keypts  246  214
+
+ LINE NUMBER  361 edge typ  1 keypts  255  215
+
+ LINE NUMBER  362 edge typ  1 keypts  215  247
+
+ LINE NUMBER  363 edge typ  1 keypts  216    8
+
+ LINE NUMBER  364 edge typ  1 keypts    8  216
+
+ LINE NUMBER  365 edge typ  1 keypts  217    7
+
+ LINE NUMBER  366 edge typ  1 keypts    7  217
+
+ LINE NUMBER  367 edge typ  1 keypts  218  254
+
+ LINE NUMBER  368 edge typ  1 keypts  219  218
+
+ LINE NUMBER  369 edge typ  1 keypts  219    6
+
+ LINE NUMBER  370 edge typ  1 keypts    6  220
+
+ LINE NUMBER  371 edge typ  1 keypts  221  220
+
+ LINE NUMBER  372 edge typ  1 keypts  255  221
+
+ LINE NUMBER  373 edge typ  1 keypts  253  222
+
+ LINE NUMBER  374 edge typ  1 keypts  222  223
+
+ LINE NUMBER  375 edge typ  1 keypts  254  223
+
+ LINE NUMBER  376 edge typ  1 keypts  224   12
+
+ LINE NUMBER  377 edge typ  1 keypts   12  224
+
+ LINE NUMBER  378 edge typ  1 keypts  225   11
+
+ LINE NUMBER  379 edge typ  1 keypts   11  225
+
+ LINE NUMBER  380 edge typ  1 keypts  226  252
+
+ LINE NUMBER  381 edge typ  1 keypts  227  226
+
+ LINE NUMBER  382 edge typ  1 keypts  227   10
+
+ LINE NUMBER  383 edge typ  1 keypts   10  228
+
+ LINE NUMBER  384 edge typ  1 keypts  229  228
+
+ LINE NUMBER  385 edge typ  1 keypts  253  229
+
+ LINE NUMBER  386 edge typ  1 keypts  251  230
+
+ LINE NUMBER  387 edge typ  1 keypts  230  231
+
+ LINE NUMBER  388 edge typ  1 keypts  252  231
+
+ LINE NUMBER  389 edge typ  1 keypts  232   16
+
+ LINE NUMBER  390 edge typ  1 keypts   16  232
+
+ LINE NUMBER  391 edge typ  1 keypts  233   15
+
+ LINE NUMBER  392 edge typ  1 keypts   15  233
+
+ LINE NUMBER  393 edge typ  1 keypts  234  250
+
+ LINE NUMBER  394 edge typ  1 keypts  235  234
+
+ LINE NUMBER  395 edge typ  1 keypts  235   14
+
+ LINE NUMBER  396 edge typ  1 keypts   14  236
+
+ LINE NUMBER  397 edge typ  1 keypts  237  236
+
+ LINE NUMBER  398 edge typ  1 keypts  251  237
+
+ LINE NUMBER  399 edge typ  1 keypts  239  238
+
+ LINE NUMBER  400 edge typ  1 keypts  250  238
+
+ LINE NUMBER  401 edge typ  1 keypts  239  249
+
+ LINE NUMBER  402 edge typ  1 keypts  240   20
+
+ LINE NUMBER  403 edge typ  1 keypts   20  240
+
+ LINE NUMBER  404 edge typ  1 keypts  241   19
+
+ LINE NUMBER  405 edge typ  1 keypts   19  241
+
+ LINE NUMBER  406 edge typ  1 keypts  242  248
+
+ LINE NUMBER  407 edge typ  1 keypts  243  242
+
+ LINE NUMBER  408 edge typ  1 keypts  243   18
+
+ LINE NUMBER  409 edge typ  1 keypts   18  244
+
+ LINE NUMBER  410 edge typ  1 keypts  245  244
+
+ LINE NUMBER  411 edge typ  1 keypts  249  245
+
+ LINE NUMBER  412 edge typ  1 keypts  247  246
+
+ LINE NUMBER  413 edge typ  1 keypts  248  246
+
+ LINE NUMBER  414 edge typ  1 keypts  256  247
+
+ LINE NUMBER  415 edge typ  1 keypts  256  248
+
+ LINE NUMBER  416 edge typ  1 keypts  248  249
+
+ LINE NUMBER  417 edge typ  1 keypts  249  250
+
+ LINE NUMBER  418 edge typ  1 keypts  250  251
+
+ LINE NUMBER  419 edge typ  1 keypts  251    3
+
+ LINE NUMBER  420 edge typ  1 keypts    3  252
+
+ LINE NUMBER  421 edge typ  1 keypts  252  253
+
+ LINE NUMBER  422 edge typ  1 keypts  253  254
+
+ LINE NUMBER  423 edge typ  1 keypts  254  255
+
+ LINE NUMBER  424 edge typ  1 keypts  255  256
+
+ LINE NUMBER  425 edge typ  1 keypts  257  256
+
+ LINE NUMBER  426 edge typ  1 keypts  257    4
+
+ LINE NUMBER  427 edge typ  1 keypts    4  257
+
+ LINE NUMBER  428 edge typ  1 keypts  258  257
+
+ AREA NUMBER    1 surf typ  1 num loops  1 max edge  3
+  Edges
+       428         3       426
+
+ AREA NUMBER    2 surf typ  1 num loops  1 max edge  3
+  Edges
+       266         4       171
+
+ AREA NUMBER    3 surf typ  1 num loops  1 max edge  3
+  Edges
+       291         5       191
+
+ AREA NUMBER    4 surf typ  1 num loops  1 max edge  3
+  Edges
+       317         6       212
+
+ AREA NUMBER    5 surf typ  1 num loops  1 max edge  3
+  Edges
+       343         7       234
+
+ AREA NUMBER    6 surf typ  1 num loops  1 max edge  3
+  Edges
+       166         8       117
+
+ AREA NUMBER    7 surf typ  1 num loops  1 max edge  8
+  Edges
+       426         9       419       418       417       416       415       425
+
+ AREA NUMBER    8 surf typ  1 num loops  1 max edge  5
+  Edges
+       369        10       266       267       269
+
+ AREA NUMBER    9 surf typ  1 num loops  1 max edge  4
+  Edges
+       366        11       261       259
+
+ AREA NUMBER   10 surf typ  1 num loops  1 max edge  4
+  Edges
+       364        12       258       256
+
+ AREA NUMBER   11 surf typ  1 num loops  1 max edge  5
+  Edges
+       382        13       291       292       294
+
+ AREA NUMBER   12 surf typ  1 num loops  1 max edge  4
+  Edges
+       379        14       286       284
+
+ AREA NUMBER   13 surf typ  1 num loops  1 max edge  4
+  Edges
+       377        15       283       281
+
+ AREA NUMBER   14 surf typ  1 num loops  1 max edge  5
+  Edges
+       395        16       317       318       320
+
+ AREA NUMBER   15 surf typ  1 num loops  1 max edge  4
+  Edges
+       392        17       312       310
+
+ AREA NUMBER   16 surf typ  1 num loops  1 max edge  4
+  Edges
+       390        18       309       307
+
+ AREA NUMBER   17 surf typ  1 num loops  1 max edge  5
+  Edges
+       408        19       343       344       346
+
+ AREA NUMBER   18 surf typ  1 num loops  1 max edge  4
+  Edges
+       405        20       338       336
+
+ AREA NUMBER   19 surf typ  1 num loops  1 max edge  4
+  Edges
+       403        21       335       333
+
+ AREA NUMBER   20 surf typ  1 num loops  1 max edge  4
+  Edges
+       178        22       260       170
+
+ AREA NUMBER   21 surf typ  1 num loops  1 max edge  4
+  Edges
+       176        23       257       169
+
+ AREA NUMBER   22 surf typ  1 num loops  1 max edge  4
+  Edges
+       205        24       285       190
+
+ AREA NUMBER   23 surf typ  1 num loops  1 max edge  4
+  Edges
+       203        25       282       189
+
+ AREA NUMBER   24 surf typ  1 num loops  1 max edge  4
+  Edges
+       229        26       311       211
+
+ AREA NUMBER   25 surf typ  1 num loops  1 max edge  4
+  Edges
+       227        27       308       210
+
+ AREA NUMBER   26 surf typ  1 num loops  1 max edge  4
+  Edges
+       244        28       337       233
+
+ AREA NUMBER   27 surf typ  1 num loops  1 max edge  4
+  Edges
+       242        29       334       232
+
+ AREA NUMBER   28 surf typ  1 num loops  1 max edge  8
+  Edges
+       217        30       166       168       254       252       238       231
+
+ AREA NUMBER   29 surf typ  1 num loops  1 max edge  4
+  Edges
+       186        31       128       127
+
+ AREA NUMBER   30 surf typ  1 num loops  1 max edge  4
+  Edges
+       184        32       125       124
+
+ AREA NUMBER   31 surf typ  1 num loops  1 max edge  4
+  Edges
+       182        33       122       121
+
+ AREA NUMBER   32 surf typ  1 num loops  1 max edge  4
+  Edges
+       180        34       119       118
+
+ AREA NUMBER   33 surf typ  1 num loops  1 max edge  4
+  Edges
+       207        35       140       139
+
+ AREA NUMBER   34 surf typ  1 num loops  1 max edge  4
+  Edges
+       201        36       137       136
+
+ AREA NUMBER   35 surf typ  1 num loops  1 max edge  4
+  Edges
+       199        37       134       133
+
+ AREA NUMBER   36 surf typ  1 num loops  1 max edge  4
+  Edges
+       197        38       131       130
+
+ AREA NUMBER   37 surf typ  1 num loops  1 max edge  4
+  Edges
+       225        39       152       151
+
+ AREA NUMBER   38 surf typ  1 num loops  1 max edge  4
+  Edges
+       223        40       149       148
+
+ AREA NUMBER   39 surf typ  1 num loops  1 max edge  4
+  Edges
+       221        41       146       145
+
+ AREA NUMBER   40 surf typ  1 num loops  1 max edge  4
+  Edges
+       219        42       143       142
+
+ AREA NUMBER   41 surf typ  1 num loops  1 max edge  4
+  Edges
+       250        43       164       163
+
+ AREA NUMBER   42 surf typ  1 num loops  1 max edge  4
+  Edges
+       248        44       161       160
+
+ AREA NUMBER   43 surf typ  1 num loops  1 max edge  4
+  Edges
+       246        45       158       157
+
+ AREA NUMBER   44 surf typ  1 num loops  1 max edge  4
+  Edges
+       240        46       155       154
+
+ AREA NUMBER   45 surf typ  1 num loops  1 max edge  4
+  Edges
+        79        47       129        80
+
+ AREA NUMBER   46 surf typ  1 num loops  1 max edge  4
+  Edges
+        76        48       126        77
+
+ AREA NUMBER   47 surf typ  1 num loops  1 max edge  4
+  Edges
+        73        49       123        74
+
+ AREA NUMBER   48 surf typ  1 num loops  1 max edge  4
+  Edges
+        70        50       120        71
+
+ AREA NUMBER   49 surf typ  1 num loops  1 max edge  4
+  Edges
+        91        51       141        92
+
+ AREA NUMBER   50 surf typ  1 num loops  1 max edge  4
+  Edges
+        88        52       138        89
+
+ AREA NUMBER   51 surf typ  1 num loops  1 max edge  4
+  Edges
+        85        53       135        86
+
+ AREA NUMBER   52 surf typ  1 num loops  1 max edge  4
+  Edges
+        82        54       132        83
+
+ AREA NUMBER   53 surf typ  1 num loops  1 max edge  4
+  Edges
+       103        55       153       104
+
+ AREA NUMBER   54 surf typ  1 num loops  1 max edge  4
+  Edges
+       100        56       150       101
+
+ AREA NUMBER   55 surf typ  1 num loops  1 max edge  4
+  Edges
+        97        57       147        98
+
+ AREA NUMBER   56 surf typ  1 num loops  1 max edge  4
+  Edges
+        94        58       144        95
+
+ AREA NUMBER   57 surf typ  1 num loops  1 max edge  4
+  Edges
+       115        59       165       116
+
+ AREA NUMBER   58 surf typ  1 num loops  1 max edge  4
+  Edges
+       112        60       162       113
+
+ AREA NUMBER   59 surf typ  1 num loops  1 max edge  4
+  Edges
+       109        61       159       110
+
+ AREA NUMBER   60 surf typ  1 num loops  1 max edge  4
+  Edges
+       106        62       156       107
+
+ AREA NUMBER   61 surf typ  1 num loops  1 max edge  2
+  Edges
+       105       106
+
+ AREA NUMBER   62 surf typ  1 num loops  1 max edge  2
+  Edges
+       108       109
+
+ AREA NUMBER   63 surf typ  1 num loops  1 max edge  2
+  Edges
+       111       112
+
+ AREA NUMBER   64 surf typ  1 num loops  1 max edge  2
+  Edges
+       114       115
+
+ AREA NUMBER   65 surf typ  1 num loops  1 max edge  2
+  Edges
+        93        94
+
+ AREA NUMBER   66 surf typ  1 num loops  1 max edge  2
+  Edges
+        96        97
+
+ AREA NUMBER   67 surf typ  1 num loops  1 max edge  2
+  Edges
+        99       100
+
+ AREA NUMBER   68 surf typ  1 num loops  1 max edge  2
+  Edges
+       102       103
+
+ AREA NUMBER   69 surf typ  1 num loops  1 max edge  2
+  Edges
+        81        82
+
+ AREA NUMBER   70 surf typ  1 num loops  1 max edge  2
+  Edges
+        84        85
+
+ AREA NUMBER   71 surf typ  1 num loops  1 max edge  2
+  Edges
+        87        88
+
+ AREA NUMBER   72 surf typ  1 num loops  1 max edge  2
+  Edges
+        90        91
+
+ AREA NUMBER   73 surf typ  1 num loops  1 max edge  2
+  Edges
+        69        70
+
+ AREA NUMBER   74 surf typ  1 num loops  1 max edge  2
+  Edges
+        72        73
+
+ AREA NUMBER   75 surf typ  1 num loops  1 max edge  2
+  Edges
+        75        76
+
+ AREA NUMBER   76 surf typ  1 num loops  1 max edge  2
+  Edges
+        78        79
+
+ AREA NUMBER   77 surf typ  1 num loops  1 max edge  4
+  Edges
+        62       105       107       155
+
+ AREA NUMBER   78 surf typ  1 num loops  1 max edge  4
+  Edges
+        61       108       110       158
+
+ AREA NUMBER   79 surf typ  1 num loops  1 max edge  4
+  Edges
+        60       111       113       161
+
+ AREA NUMBER   80 surf typ  1 num loops  1 max edge  4
+  Edges
+        59       114       116       164
+
+ AREA NUMBER   81 surf typ  1 num loops  1 max edge  4
+  Edges
+        58        93        95       143
+
+ AREA NUMBER   82 surf typ  1 num loops  1 max edge  4
+  Edges
+        57        96        98       146
+
+ AREA NUMBER   83 surf typ  1 num loops  1 max edge  4
+  Edges
+        56        99       101       149
+
+ AREA NUMBER   84 surf typ  1 num loops  1 max edge  4
+  Edges
+        55       102       104       152
+
+ AREA NUMBER   85 surf typ  1 num loops  1 max edge  4
+  Edges
+        54        81        83       131
+
+ AREA NUMBER   86 surf typ  1 num loops  1 max edge  4
+  Edges
+        53        84        86       134
+
+ AREA NUMBER   87 surf typ  1 num loops  1 max edge  4
+  Edges
+        52        87        89       137
+
+ AREA NUMBER   88 surf typ  1 num loops  1 max edge  4
+  Edges
+        51        90        92       140
+
+ AREA NUMBER   89 surf typ  1 num loops  1 max edge  4
+  Edges
+        50        69        71       119
+
+ AREA NUMBER   90 surf typ  1 num loops  1 max edge  4
+  Edges
+        49        72        74       122
+
+ AREA NUMBER   91 surf typ  1 num loops  1 max edge  4
+  Edges
+        48        75        77       125
+
+ AREA NUMBER   92 surf typ  1 num loops  1 max edge  4
+  Edges
+        47        78        80       128
+
+ AREA NUMBER   93 surf typ  1 num loops  1 max edge  3
+  Edges
+         8       167       117
+
+ AREA NUMBER   94 surf typ  1 num loops  1 max edge  4
+  Edges
+        46       239       154       156
+
+ AREA NUMBER   95 surf typ  1 num loops  1 max edge  4
+  Edges
+        45       245       157       159
+
+ AREA NUMBER   96 surf typ  1 num loops  1 max edge  4
+  Edges
+        44       247       160       162
+
+ AREA NUMBER   97 surf typ  1 num loops  1 max edge  4
+  Edges
+        43       249       163       165
+
+ AREA NUMBER   98 surf typ  1 num loops  1 max edge  4
+  Edges
+        42       218       142       144
+
+ AREA NUMBER   99 surf typ  1 num loops  1 max edge  4
+  Edges
+        41       220       145       147
+
+ AREA NUMBER  100 surf typ  1 num loops  1 max edge  4
+  Edges
+        40       222       148       150
+
+ AREA NUMBER  101 surf typ  1 num loops  1 max edge  4
+  Edges
+        39       224       151       153
+
+ AREA NUMBER  102 surf typ  1 num loops  1 max edge  4
+  Edges
+        38       196       130       132
+
+ AREA NUMBER  103 surf typ  1 num loops  1 max edge  4
+  Edges
+        37       198       133       135
+
+ AREA NUMBER  104 surf typ  1 num loops  1 max edge  4
+  Edges
+        36       200       136       138
+
+ AREA NUMBER  105 surf typ  1 num loops  1 max edge  4
+  Edges
+        35       206       139       141
+
+ AREA NUMBER  106 surf typ  1 num loops  1 max edge  4
+  Edges
+        34       179       118       120
+
+ AREA NUMBER  107 surf typ  1 num loops  1 max edge  4
+  Edges
+        33       181       121       123
+
+ AREA NUMBER  108 surf typ  1 num loops  1 max edge  4
+  Edges
+        32       183       124       126
+
+ AREA NUMBER  109 surf typ  1 num loops  1 max edge  4
+  Edges
+        31       185       127       129
+
+ AREA NUMBER  110 surf typ  1 num loops  1 max edge  8
+  Edges
+        30       216       209       195       188       253       168       167
+
+ AREA NUMBER  111 surf typ  1 num loops  1 max edge  4
+  Edges
+        29       241       232       335
+
+ AREA NUMBER  112 surf typ  1 num loops  1 max edge  4
+  Edges
+        28       243       233       338
+
+ AREA NUMBER  113 surf typ  1 num loops  1 max edge  3
+  Edges
+         7       342       234
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ Line 234 on area 113 is not on the area within a tolerance.  This area  
+ could have problems in future Boolean operations.  (See the BTOL        
+ command).                                                               
+
+ AREA NUMBER  114 surf typ  1 num loops  1 max edge  4
+  Edges
+       235       237       341       346
+
+ AREA NUMBER  115 surf typ  1 num loops  1 max edge  4
+  Edges
+       347       236       235       345
+
+ AREA NUMBER  116 surf typ  1 num loops  1 max edge  5
+  Edges
+       348       251       340       237       236
+
+ AREA NUMBER  117 surf typ  1 num loops  7 max edge  6
+  Edges
+       252       356       339       251       349       353       239       240
+         0         0         0         0       241       242         0         0
+         0         0       243       244         0         0         0         0
+       245       246         0         0         0         0       247       248
+         0         0         0         0       249       250         0         0
+         0         0
+
+ AREA NUMBER  118 surf typ  1 num loops  1 max edge  4
+  Edges
+        27       226       210       309
+
+ AREA NUMBER  119 surf typ  1 num loops  1 max edge  4
+  Edges
+        26       228       211       312
+
+ AREA NUMBER  120 surf typ  1 num loops  1 max edge  4
+  Edges
+       350       331       329       238
+
+ AREA NUMBER  121 surf typ  1 num loops  1 max edge  3
+  Edges
+         6       316       212
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ Line 212 on area 121 is not on the area within a tolerance.  This area  
+ could have problems in future Boolean operations.  (See the BTOL        
+ command).                                                               
+
+ AREA NUMBER  122 surf typ  1 num loops  1 max edge  4
+  Edges
+       213       215       315       320
+
+ AREA NUMBER  123 surf typ  1 num loops  1 max edge  4
+  Edges
+       321       214       213       319
+
+ AREA NUMBER  124 surf typ  1 num loops  1 max edge  5
+  Edges
+       322       230       314       215       214
+
+ AREA NUMBER  125 surf typ  1 num loops  7 max edge  6
+  Edges
+       231       330       313       230       323       327       218       219
+         0         0         0         0       220       221         0         0
+         0         0       222       223         0         0         0         0
+       224       225         0         0         0         0       226       227
+         0         0         0         0       228       229         0         0
+         0         0
+
+ AREA NUMBER  126 surf typ  1 num loops  1 max edge  4
+  Edges
+        25       202       189       283
+
+ AREA NUMBER  127 surf typ  1 num loops  1 max edge  4
+  Edges
+        24       204       190       286
+
+ AREA NUMBER  128 surf typ  1 num loops  1 max edge  5
+  Edges
+       324       305       303       216       217
+
+ AREA NUMBER  129 surf typ  1 num loops  1 max edge  3
+  Edges
+         5       290       191
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ Line 191 on area 129 is not on the area within a tolerance.  This area  
+ could have problems in future Boolean operations.  (See the BTOL        
+ command).                                                               
+
+ AREA NUMBER  130 surf typ  1 num loops  1 max edge  4
+  Edges
+       192       194       289       294
+
+ AREA NUMBER  131 surf typ  1 num loops  1 max edge  4
+  Edges
+       295       193       192       293
+
+ AREA NUMBER  132 surf typ  1 num loops  1 max edge  5
+  Edges
+       296       208       288       194       193
+
+ AREA NUMBER  133 surf typ  1 num loops  7 max edge  6
+  Edges
+       301       209       304       287       208       297       196       197
+         0         0         0         0       198       199         0         0
+         0         0       200       201         0         0         0         0
+       202       203         0         0         0         0       204       205
+         0         0         0         0       206       207         0         0
+         0         0
+
+ AREA NUMBER  134 surf typ  1 num loops  1 max edge  4
+  Edges
+        23       175       169       258
+
+ AREA NUMBER  135 surf typ  1 num loops  1 max edge  4
+  Edges
+        22       177       170       261
+
+ AREA NUMBER  136 surf typ  1 num loops  1 max edge  4
+  Edges
+       279       277       195       298
+
+ AREA NUMBER  137 surf typ  1 num loops  1 max edge  3
+  Edges
+         4       265       171
+
+ *** WARNING ***                         CP =       0.000   TIME= 00:00:00
+ Line 171 on area 137 is not on the area within a tolerance.  This area  
+ could have problems in future Boolean operations.  (See the BTOL        
+ command).                                                               
+
+ AREA NUMBER  138 surf typ  1 num loops  1 max edge  4
+  Edges
+       172       174       264       269
+
+ AREA NUMBER  139 surf typ  1 num loops  1 max edge  4
+  Edges
+       270       173       172       268
+
+ AREA NUMBER  140 surf typ  1 num loops  1 max edge  5
+  Edges
+       271       187       263       174       173
+
+ AREA NUMBER  141 surf typ  1 num loops  7 max edge  6
+  Edges
+       275       188       278       262       187       272       175       176
+         0         0         0         0       177       178         0         0
+         0         0       179       180         0         0         0         0
+       181       182         0         0         0         0       183       184
+         0         0         0         0       185       186         0         0
+         0         0
+
+ AREA NUMBER  142 surf typ  1 num loops  1 max edge  4
+  Edges
+       358       255       253       273
+
+ AREA NUMBER  143 surf typ  1 num loops  1 max edge  4
+  Edges
+       255       359       355       254
+
+ AREA NUMBER  144 surf typ  1 num loops  1 max edge  4
+  Edges
+        21       402       333       334
+
+ AREA NUMBER  145 surf typ  1 num loops  1 max edge  4
+  Edges
+        20       404       336       337
+
+ AREA NUMBER  146 surf typ  1 num loops  1 max edge  6
+  Edges
+       356       355       360       413       406       354
+
+ AREA NUMBER  147 surf typ  1 num loops  1 max edge  5
+  Edges
+       341       340       339       354       407
+
+ AREA NUMBER  148 surf typ  1 num loops  1 max edge  5
+  Edges
+        19       409       345       344       342
+
+ AREA NUMBER  149 surf typ  1 num loops  1 max edge  5
+  Edges
+       352       349       348       347       410
+
+ AREA NUMBER  150 surf typ  1 num loops  1 max edge  4
+  Edges
+       332       331       351       399
+
+ AREA NUMBER  151 surf typ  1 num loops  1 max edge  6
+  Edges
+       353       352       411       401       351       350
+
+ AREA NUMBER  152 surf typ  1 num loops  1 max edge  4
+  Edges
+        18       389       307       308
+
+ AREA NUMBER  153 surf typ  1 num loops  1 max edge  4
+  Edges
+        17       391       310       311
+
+ AREA NUMBER  154 surf typ  1 num loops  1 max edge  6
+  Edges
+       330       329       332       400       393       328
+
+ AREA NUMBER  155 surf typ  1 num loops  1 max edge  5
+  Edges
+       315       314       313       328       394
+
+ AREA NUMBER  156 surf typ  1 num loops  1 max edge  5
+  Edges
+        16       396       319       318       316
+
+ AREA NUMBER  157 surf typ  1 num loops  1 max edge  5
+  Edges
+       326       323       322       321       397
+
+ AREA NUMBER  158 surf typ  1 num loops  1 max edge  6
+  Edges
+       327       326       398       386       325       324
+
+ AREA NUMBER  159 surf typ  1 num loops  1 max edge  4
+  Edges
+       306       305       325       387
+
+ AREA NUMBER  160 surf typ  1 num loops  1 max edge  4
+  Edges
+        15       376       281       282
+
+ AREA NUMBER  161 surf typ  1 num loops  1 max edge  4
+  Edges
+        14       378       284       285
+
+ AREA NUMBER  162 surf typ  1 num loops  1 max edge  6
+  Edges
+       304       303       306       388       380       302
+
+ AREA NUMBER  163 surf typ  1 num loops  1 max edge  5
+  Edges
+       289       288       287       302       381
+
+ AREA NUMBER  164 surf typ  1 num loops  1 max edge  5
+  Edges
+        13       383       293       292       290
+
+ AREA NUMBER  165 surf typ  1 num loops  1 max edge  5
+  Edges
+       300       297       296       295       384
+
+ AREA NUMBER  166 surf typ  1 num loops  1 max edge  6
+  Edges
+       301       300       385       373       299       298
+
+ AREA NUMBER  167 surf typ  1 num loops  1 max edge  4
+  Edges
+       280       279       299       374
+
+ AREA NUMBER  168 surf typ  1 num loops  1 max edge  4
+  Edges
+        12       363       256       257
+
+ AREA NUMBER  169 surf typ  1 num loops  1 max edge  4
+  Edges
+        11       365       259       260
+
+ AREA NUMBER  170 surf typ  1 num loops  1 max edge  6
+  Edges
+       278       277       280       375       367       276
+
+ AREA NUMBER  171 surf typ  1 num loops  1 max edge  5
+  Edges
+       264       263       262       276       368
+
+ AREA NUMBER  172 surf typ  1 num loops  1 max edge  5
+  Edges
+        10       370       268       267       265
+
+ AREA NUMBER  173 surf typ  1 num loops  1 max edge  5
+  Edges
+       274       272       271       270       371
+
+ AREA NUMBER  174 surf typ  1 num loops  1 max edge  6
+  Edges
+       275       274       372       361       357       273
+
+ AREA NUMBER  175 surf typ  1 num loops  1 max edge  6
+  Edges
+       360       359       358       357       362       412
+
+ AREA NUMBER  176 surf typ  1 num loops  1 max edge  4
+  Edges
+       414       415       413       412
+
+ AREA NUMBER  177 surf typ  1 num loops  3 max edge  7
+  Edges
+       411       410       409       408       407       406       416       402
+       403         0         0         0         0         0       404       405
+         0         0         0         0         0
+
+ AREA NUMBER  178 surf typ  1 num loops  1 max edge  4
+  Edges
+       401       417       400       399
+
+ AREA NUMBER  179 surf typ  1 num loops  3 max edge  7
+  Edges
+       418       398       397       396       395       394       393       389
+       390         0         0         0         0         0       391       392
+         0         0         0         0         0
+
+ AREA NUMBER  180 surf typ  1 num loops  1 max edge  5
+  Edges
+       419       420       388       387       386
+
+ AREA NUMBER  181 surf typ  1 num loops  3 max edge  7
+  Edges
+       421       385       384       383       382       381       380       376
+       377         0         0         0         0         0       378       379
+         0         0         0         0         0
+
+ AREA NUMBER  182 surf typ  1 num loops  1 max edge  4
+  Edges
+       422       375       374       373
+
+ AREA NUMBER  183 surf typ  1 num loops  3 max edge  7
+  Edges
+       372       371       370       369       368       367       423       363
+       364         0         0         0         0         0       365       366
+         0         0         0         0         0
+
+ AREA NUMBER  184 surf typ  1 num loops  1 max edge  4
+  Edges
+       424       414       362       361
+
+ AREA NUMBER  185 surf typ  1 num loops  1 max edge  8
+  Edges
+         9       427       425       424       423       422       421       420
+
+ AREA NUMBER  186 surf typ  1 num loops  1 max edge  3
+  Edges
+         3       428       427
+
+ AREA NUMBER  187 surf typ  1 num loops  1 max edge  3
+  Edges
+        64         2        63
+
+ AREA NUMBER  188 surf typ  1 num loops  1 max edge  2
+  Edges
+        64        65
+
+ AREA NUMBER  189 surf typ  1 num loops  1 max edge  3
+  Edges
+         2        65        63
+
+ AREA NUMBER  190 surf typ  1 num loops  1 max edge  3
+  Edges
+        68         1        66
+
+ AREA NUMBER  191 surf typ  1 num loops  1 max edge  2
+  Edges
+        66        67
+
+ AREA NUMBER  192 surf typ  1 num loops  1 max edge  3
+  Edges
+         1        68        67
+
+ VOLUME NUMBER    1 num shells  3 max area186
+  Areas
+         1         2         3         4         5         6         7         8
+         9        10        11        12        13        14        15        16
+        17        18        19        20        21        22        23        24
+        25        26        27        28        29        30        31        32
+        33        34        35        36        37        38        39        40
+        41        42        43        44        45        46        47        48
+        49        50        51        52        53        54        55        56
+        57        58        59        60        61        62        63        64
+        65        66        67        68        69        70        71        72
+        73        74        75        76        77        78        79        80
+        81        82        83        84        85        86        87        88
+        89        90        91        92        93        94        95        96
+        97        98        99       100       101       102       103       104
+       105       106       107       108       109       110       111       112
+       113       114       115       116       117       118       119       120
+       121       122       123       124       125       126       127       128
+       129       130       131       132       133       134       135       136
+       137       138       139       140       141       142       143       144
+       145       146       147       148       149       150       151       152
+       153       154       155       156       157       158       159       160
+       161       162       163       164       165       166       167       168
+       169       170       171       172       173       174       175       176
+       177       178       179       180       181       182       183       184
+       185       186       187       188       189         0         0         0
+         0         0         0         0         0         0         0         0
+         0         0         0         0         0         0         0         0
+         0         0         0         0         0         0         0         0
+         0         0         0         0         0         0         0         0
+         0         0         0         0         0         0         0         0
+         0         0         0         0         0         0         0         0
+         0         0         0         0         0         0         0         0
+         0         0         0         0         0         0         0         0
+         0         0         0         0         0         0         0         0
+         0         0         0         0         0         0         0         0
+         0         0         0         0         0         0         0         0
+         0         0         0         0         0         0         0         0
+         0         0         0         0         0         0         0         0
+         0         0         0         0         0         0         0         0
+         0         0         0         0         0         0         0         0
+         0         0         0         0         0         0         0         0
+         0         0         0         0         0         0         0         0
+         0         0         0         0         0         0         0         0
+         0         0         0         0         0         0         0         0
+         0         0         0         0         0         0         0         0
+         0         0         0         0         0         0         0         0
+         0         0         0         0         0         0         0         0
+         0         0         0         0       190       191       192         0
+         0         0         0         0         0         0         0         0
+         0         0         0         0         0         0         0         0
+         0         0         0         0         0         0         0         0
+         0         0         0         0         0         0         0         0
+         0         0         0         0         0         0         0         0
+         0         0         0         0         0         0         0         0
+         0         0         0         0         0         0         0         0
+         0         0         0         0         0         0         0         0
+         0         0         0         0         0         0         0         0
+         0         0         0         0         0         0         0         0
+         0         0         0         0         0         0         0         0
+         0         0         0         0         0         0         0         0
+         0         0         0         0         0         0         0         0
+         0         0         0         0         0         0         0         0
+         0         0         0         0         0         0         0         0
+         0         0         0         0         0         0         0         0
+         0         0         0         0         0         0         0         0
+         0         0         0         0         0         0         0         0
+         0         0         0         0         0         0         0         0
+         0         0         0         0         0         0         0         0
+         0         0         0         0         0         0         0         0
+         0         0         0         0         0         0         0         0
+         0         0         0         0         0         0
+
+ *ENDIF
+
+
+ NUMBER OF DISPLAYED ERRORS ALLOWED PER COMMAND=                200
+ NUMBER OF ERRORS ALLOWED PER COMMAND BEFORE ANSYS ABORT=     10000
+ ABORT LEVEL KEY= -1
+ ALL ERRORS WRITTEN TO                                                                                                                                                                                                                                                                     
+ DO NOT TERMINATE /INPUT UPON FIRST ERROR
