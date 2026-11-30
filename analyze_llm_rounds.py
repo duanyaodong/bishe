@@ -130,7 +130,7 @@ def main(argv=None) -> int:
     ap.add_argument("--rounds", type=int, default=4)
     ap.add_argument("--n", type=int, default=N)
     ap.add_argument("--model", default=None,
-                    help="模型名；不给则用后端默认（ollama=qwen2.5:7b，云=厂商默认）")
+                    help="模型名；不给则用默认（云端 deepseek-chat）")
     ap.add_argument("--seed-base", type=int, default=701)
     ap.add_argument("--out", default=OUT)
     args = ap.parse_args(argv)

@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
 """
-llm_client.py —— 调本地 ollama 的 deepseek-r1，做「迭代决策」
+llm_client.py —— 统一 LLM 入口（**默认云端 DeepSeek**，本地 ollama 仅作离线兜底）
 ================================================================================
-设计要点（针对 7B 小模型）：
-  · 摘要已经压缩到 ~600 token，塞得进 8K 上下文
-  · 强制 JSON 输出（ollama 的 format="json"）
-  · R1 会在 content 里混入思考过程，需要从文本里抠出 JSON
+设计要点：
+  · 一个入口 call_ollama()，两种后端：OpenAI 兼容云 API / 本地 ollama
+  · 默认后端 = 云端 deepseek-chat（优先级：--model > 环境变量 > rag/llm_config.json）
+  · 云端强制 JSON 输出（response_format），失败自动降级重试
   · 解析失败时把错误回喂一次（自修复），最多重试 2 次
   · 保存原始响应，便于复查
 
@@ -62,10 +62,11 @@ PROVIDERS = {
     "openai":      {"kind": "openai", "base": "https://api.openai.com/v1",
                     "model": "gpt-4o-mini"},
 }
-DEFAULT_MODEL = os.environ.get("LLM_MODEL") or PROVIDERS["ollama"]["model"]
+# 默认后端：云端 DeepSeek（本地 ollama 需显式 LLM_PROVIDER=ollama 才用）
+DEFAULT_MODEL = os.environ.get("LLM_MODEL") or PROVIDERS["deepseek"]["model"]
 
 # 项目级默认后端：rag/llm_config.json（不含密钥，密钥只走环境变量）
-# 优先级：命令行 --model > 环境变量 > 本文件 > 内置默认(ollama)
+# 优先级：命令行 --model > 环境变量 > 本文件 > 内置默认（云端 deepseek）
 _CFG_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                          "llm_config.json")
 
@@ -84,12 +85,12 @@ CTX_TIERS = (8192, 16384, 32768)
 def resolve_backend(model=None) -> dict:
     """决定这次请求打到哪儿。
 
-    优先级：命令行 model > 环境变量 > rag/llm_config.json > 内置默认（本地 ollama）
+    优先级：命令行 model > 环境变量 > rag/llm_config.json > 内置默认（云端 deepseek）
     密钥只从环境变量 LLM_API_KEY 读，绝不写进配置文件。
     """
     cfg_file = _load_cfg()
     name = (os.environ.get("LLM_PROVIDER")
-            or cfg_file.get("provider") or "ollama").strip().lower()
+            or cfg_file.get("provider") or "deepseek").strip().lower()
     cfg = dict(PROVIDERS.get(name) or PROVIDERS["openai"])
     return {
         "name": name,

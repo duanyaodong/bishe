@@ -29,7 +29,7 @@ sample_loop.py —— 让 LLM 分区 → 采样 → 判定 → 反馈 → 再分
 
 用法
 --------------------------------------------------------------------------------
-  python rag/sample_loop.py --rounds 5 --n 150 --model qwen2.5:7b --out out/loop
+  python rag/sample_loop.py --rounds 5 --n 150 --model deepseek-chat --out out/loop
   python rag/sample_loop.py --rounds 3 --n 80 --out out/loop_smoke   # 冒烟
 """
 
@@ -59,7 +59,7 @@ sys.path.insert(0, os.path.join(_ROOT, "sampling"))
 
 import doe                                   # 采样器（消费 zone 规格）
 import geom_guard as guard                  # 判定 + 标签
-import llm_client as lc                     # 调用 ollama（自带 rule.md 作 system）
+import llm_client as lc                     # 统一 LLM 入口（默认云端，自带 rule.md 作 system）
 
 PARAM_KEYS = ["L", "D", "W", "Ka", "Kc", "n", "arm_t", "arm_w"]
 
@@ -609,7 +609,7 @@ def main(argv=None) -> int:
                     help="最多跑几轮（默认 3：实测第 4~5 轮常回弹，性价比为负）")
     ap.add_argument("--n", type=int, default=150)
     ap.add_argument("--model", default=None,
-                    help="模型名；不给则用后端默认（ollama=qwen2.5:7b，云=厂商默认）")
+                    help="模型名；不给则用默认（云端 deepseek-chat）")
     ap.add_argument("--out", default="out/loop")
     ap.add_argument("--seed", type=int, default=2026)
     ap.add_argument("--min-rounds", type=int, default=2,

@@ -34,7 +34,7 @@ experiment3.py —— 2×2 四组对照：全域/收缩 × 无分区/分区
 --------------------------------------------------------------------------------
   python experiment3.py                    # 默认 10 次
   python experiment3.py --repeats 1 --n 60 # 冒烟
-  python experiment3.py --model qwen2.5:7b --seed-base 301
+  python experiment3.py --model deepseek-chat --seed-base 301
 """
 
 from __future__ import annotations
@@ -58,7 +58,7 @@ import doe                                     # 采样调度 / 规格校验
 import geom_guard as guard                     # 判定（唯一事实来源）
 import domain_zones as dz                      # 方式 2：域内分块
 import sample_loop as sl                       # 第 1 轮提示词（与主流程逐字一致）
-import llm_client as lc                        # 调 ollama
+import llm_client as lc                        # 统一 LLM 入口（默认云端）
 
 OUT_DIR = os.path.join(_ROOT, "out", "experiment3")
 CACHE_DIR = os.path.join(OUT_DIR, "llm_specs")
@@ -317,7 +317,7 @@ def main(argv=None) -> int:
     ap.add_argument("--repeats", type=int, default=10)
     ap.add_argument("--n", type=int, default=TARGET)
     ap.add_argument("--model", default=None,
-                    help="模型名；不给则用后端默认（ollama=qwen2.5:7b，云=厂商默认）")
+                    help="模型名；不给则用默认（云端 deepseek-chat）")
     ap.add_argument("--seed-base", type=int, default=301)
     ap.add_argument("--out", default=OUT_DIR, help="输出目录（默认 out/experiment3）")
     ap.add_argument("--batch", type=int, default=24,
