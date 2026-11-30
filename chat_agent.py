@@ -217,7 +217,8 @@ class Agent:
         payload = {"fixed": self.state["fixed"], "ranges": self.state["ranges"],
                    "n_samples": self.n}
         r = S.run(raw_json=payload, n=self.n, seed=1,
-                  out_dir=os.path.join(self.out_root, "sample"), quiet=True)
+                  out_dir=os.path.join(self.out_root, "sample"), quiet=True,
+                  pipeline="main")
         self.last = r
         if not r.get("ok"):
             v = r.get("violations") or []
@@ -328,7 +329,8 @@ class Agent:
                     self.n = max(1, min(2000, int(args["n_samples"])))
                 # 采样成功后把参数落进 state（供下一轮沿用）
                 r = S.run(raw_json={**merged, "n_samples": self.n}, n=self.n, seed=1,
-                          out_dir=os.path.join(self.out_root, "sample"), quiet=True)
+                          out_dir=os.path.join(self.out_root, "sample"), quiet=True,
+                          pipeline="main")
                 self.last = r
                 if not r.get("ok"):
                     return {"ok": False, "reason": r.get("reason"),

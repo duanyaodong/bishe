@@ -42,6 +42,7 @@ domain_zones.py —— 「收缩边界 + 分区」的域内分块采样器（方
 
 from __future__ import annotations
 
+import json
 import math
 import random
 from typing import Dict, List, Optional, Tuple
@@ -213,7 +214,7 @@ def _gen_points(n: int, zone: Dict, box: Dict[str, List[float]], rng: random.Ran
             r = rlo + (rhi - rlo) * u[0]
             d_lo = max(b["D"][0], b["L"][0] / r)
             d_hi = min(b["D"][1], b["L"][1] / r)
-            if d_hi <= d_lo:
+            if d_hi < d_lo - 1e-12:
                 continue
             D = d_lo + (d_hi - d_lo) * u[1]
             L = r * D
@@ -228,7 +229,7 @@ def _gen_points(n: int, zone: Dict, box: Dict[str, List[float]], rng: random.Ran
             q = qlo + (qhi - qlo) * u[2]
             t_lo = max(b["arm_t"][0], b["arm_w"][0] / q)
             t_hi = min(b["arm_t"][1], b["arm_w"][1] / q)
-            if t_hi <= t_lo:
+            if t_hi < t_lo - 1e-12:
                 continue
             arm_t = t_lo + (t_hi - t_lo) * u[3]
             arm_w = q * arm_t
@@ -243,7 +244,7 @@ def _gen_points(n: int, zone: Dict, box: Dict[str, List[float]], rng: random.Ran
             s = slo + (shi - slo) * u[4]
             klo = max(b["a_ratio"][0], s - b["c_ratio"][1])
             khi = min(b["a_ratio"][1], s - b["c_ratio"][0])
-            if khi <= klo:
+            if khi < klo - 1e-12:
                 continue
             Ka = klo + (khi - klo) * u[5]
             Kc = s - Ka
@@ -287,14 +288,22 @@ def _zone_ok_static(row: Dict[str, float], zone: Dict) -> bool:
 def sample_domain_zones(spec: Dict, n_total: int = 150, seed: Optional[int] = None,
                         batch: int = 24, overshoot: float = 1.15,
                         max_attempt_factor: int = 400,
-                        backfill: bool = True) -> Dict:
+                        backfill: bool = True,
+                        fixed: Optional[Dict[str, float]] = None) -> Dict:
     """按「域 + 三区配额」采样，返回 rows（恰好 n_total 个）与日志。
 
     spec = {"domain": {...}, "zones": [{name, weight, ranges}, ...]}
+    fixed = {"L": 250, ...}：用户指定的定值 → 把该维的域收成零宽（[v, v]），
+            重参数化会自动退化（先抽比值再反解被固定的那一维），配额与 maximin 照旧。
     """
     dom = spec["domain"]
     zones = spec["zones"]
     rng = random.Random(seed)
+    if fixed:
+        dom = json.loads(json.dumps(dom))          # 深拷贝，别改调用方的 spec
+        for k, v in fixed.items():
+            if k in dom.get("bounds", {}):
+                dom["bounds"][k] = [float(v), float(v)]
 
     need = {z["name"]: int(round(z["weight"] * n_total)) for z in zones}
     need["GOOD"] = need.get("GOOD", 0) + (n_total - sum(need.values()))
@@ -312,15 +321,18 @@ def sample_domain_zones(spec: Dict, n_total: int = 150, seed: Optional[int] = No
         box = zone_box(dom, z)
         got: List[Tuple[Dict, Dict]] = []
         drawn = 0
+        attempts = 0          # 尝试生成的点数（含被比值约束静默丢弃的）
         cap = max_attempt_factor * max(1, target[name])
         if not box:
             report[name] = {"need": need[name], "bench": 0, "drawn": 0,
                             "note": "该区在域内为空（域与区无交集）"}
             continue
-        while len(got) < target[name] and drawn < cap:
+        while len(got) < target[name] and attempts < cap:
             batches += 1
             m = max(1, min(batch, target[name] - len(got)))
-            for r in _gen_points(m, z, box, rng):
+            pts = _gen_points(m, z, box, rng)
+            attempts += max(m, len(pts))
+            for r in pts:
                 drawn += 1
                 pr = dict(r)
                 pr["case"] = f"p{len(pool):06d}"

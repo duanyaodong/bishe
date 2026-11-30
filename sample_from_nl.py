@@ -204,6 +204,34 @@ def parse_llm(text: str, model: Optional[str], lc) -> Tuple[Dict, str]:
     return obj, f"llm/{meta.get('model') or model} ({sec:.1f}s)"
 
 
+def llm_spec(n: int, model: Optional[str] = None,
+             fixed: Optional[Dict[str, float]] = None,
+             ranges: Optional[Dict[str, List[float]]] = None) -> Tuple[Dict, List[str]]:
+    """调 LLM 生成一份 G4 规格（domain + 三区），并过 doe.validate_spec（含 3% 体积接管）。
+
+    用户已固定的值会作为**硬上下文**塞进提示词，让模型把域放在这些定值周围
+    （否则容易出现「域与定值错开 → 某区为空」）。
+    """
+    import llm_client as lc
+    import sample_loop as sl
+    prompt = sl.build_prompt(1, n, None, None)
+    if fixed or ranges:
+        extra = ["\n【用户已经指定的参数（必须保留，不能在 domain 里改掉）】"]
+        for k, v in (fixed or {}).items():
+            extra.append(f"  · {k} = {v:g}（定值）")
+        for k, v in (ranges or {}).items():
+            extra.append(f"  · {k} ∈ [{v[0]:g}, {v[1]:g}]（区间）")
+        extra.append("请让 domain 覆盖这些取值，并让三区在这片切片里尽量可满足"
+                     "（尤其 GOOD 的比值谓词必须与定值相容）。\n")
+        prompt += "\n".join(extra)
+    content, _sec, _ev, _meta = lc.call_ollama(prompt, model=model, return_meta=True)
+    raw = lc.extract_json(content)
+    spec, errs, warns = doe.validate_spec(raw, round_no=1)
+    if errs or not spec:
+        raise RuntimeError("LLM 规格校验失败：" + "；".join(errs[:3]))
+    return spec, warns
+
+
 def normalize_parsed(obj: Dict) -> Dict:
     """把 LLM 输出削成程序能吃的形状（未知键丢弃并登记）。"""
     dropped: List[str] = []
@@ -691,7 +719,7 @@ def explain_error(text: str, parsed: Dict, probe: Dict,
 def run(text: str = "", raw_json: Optional[Dict] = None, n: Optional[int] = None,
         model: Optional[str] = None, seed: int = 1, out_dir: str = "",
         no_llm: bool = False, quiet: bool = False,
-        check_only: bool = False) -> Dict:
+        check_only: bool = False, pipeline: str = "slice") -> Dict:
     lc = None
     if not no_llm:
         import llm_client as lc  # noqa: F811
@@ -776,20 +804,55 @@ def run(text: str = "", raw_json: Optional[Dict] = None, n: Optional[int] = None
             return result
 
     # ④ 采样
-    smp = sample_in_slice(fixed, ranges, min(n_want, 2000), seed=seed)
-    rows = smp["rows"]
+    rows = []
+    pipe_note = ""
+    if pipeline == "main":
+        try:
+            spec, swarns = llm_spec(min(n_want, 2000), model, fixed, ranges)
+            # 用户区间 → 与 LLM 给的三区域求交（定值维交给 dz 处理）
+            bnd = spec["domain"]["bounds"]
+            for k, (lo, hi) in ranges.items():
+                if k in bnd:
+                    bnd[k] = [max(float(bnd[k][0]), lo), min(float(bnd[k][1]), hi)]
+                    if bnd[k][1] <= bnd[k][0]:
+                        raise RuntimeError(f"你给的 {k} 区间与 {k} 的三区域无交集")
+            res = doe.sample_by_spec(spec, n_total=min(n_want, 2000), seed=seed,
+                                     verbose=False, batch=24, fixed=fixed or None)
+            rows = res["rows"]
+            lg = res["log"]
+            gm = {z["name"]: (lg.get("per_zone", {}).get(z["name"]) or {}).get("bench", 0)
+                  for z in spec["zones"]}
+            pipe_note = (f"（主流程：3% 收缩域 + 三区配额；N={lg.get('pool_size')}，"
+                         f"池内合格率 {lg.get('pool_pass_rate')}%）")
+            if gm.get("GOOD", 0) == 0:
+                warns_main = ["GOOD 区在给定定值下为空（域内没有满足 GOOD 谓词的点），"
+                              "缺口由 FILL_BACKFILL 回填"]
+            else:
+                warns_main = []
+        except Exception as e:
+            pipeline = "slice"
+            pipe_note = f"（主流程失败，回退切片采样：{type(e).__name__}: {e}）"
+            warns_main = []
+    if pipeline != "main":
+        smp = sample_in_slice(fixed, ranges, min(n_want, 2000), seed=seed)
+        rows = smp["rows"]
+        judged = smp["drawn"]
+        warns_main = []
+    else:
+        judged = res["log"].get("pool_size") or len(rows)
     ms = [r["margin"] for r in rows if r.get("margin") is not None]
     zc = Counter(r.get("zone", "?") for r in rows)
-    warns = good_unreachable(fixed, ranges)
+    warns = warns_main + (good_unreachable(fixed, ranges) if pipeline != "main" else [])
     result.update({
         "ok": len(rows) > 0, "reason": None if rows else "NO_SAMPLE",
         "fixed": fixed,
+        "pipeline": pipeline,
         "warnings": warns,
         "feasibility": {"probe_points": probe["n_probe"], "probe_pass": probe["n_pass"],
                         "slice_pass_rate": round(100.0 * probe["n_pass"] / probe["n_probe"], 2),
                         "free_vars": probe.get("free") or []},
-        "samples": {"requested": n_want, "delivered": len(rows), "judged": smp["drawn"],
-                    "efficiency": round(100.0 * len(rows) / max(1, smp["drawn"]), 1),
+        "samples": {"requested": n_want, "delivered": len(rows), "judged": judged,
+                    "efficiency": round(100.0 * len(rows) / max(1, judged), 1),
                     "margin_median": round(st.median(ms), 4) if ms else None,
                     "margin_p10": (round(sorted(ms)[max(0, int(0.1 * (len(ms) - 1)))], 4)
                                    if ms else None),
@@ -798,7 +861,8 @@ def run(text: str = "", raw_json: Optional[Dict] = None, n: Optional[int] = None
                     ("通过 13 条约束" if rows else "未通过约束") +
                     "（无自由变量可采）" if probe.get("all_fixed") else
                     (f"可行：切片内合格率 {100.0 * probe['n_pass'] / probe['n_probe']:.1f}%，"
-                     f"交付 {len(rows)}/{n_want} 个样本（判定 {smp['drawn']} 点）"
+                     f"交付 {len(rows)}/{n_want} 个样本（判定 {judged} 点）"
+                     + pipe_note
                      + ("；注意：" + "；".join(warns) if warns else "")
                      + ("\n提示：" + oor_note if oor else ""))),
     })
@@ -843,6 +907,8 @@ def main(argv=None) -> int:
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--out", default="", help="输出目录")
     ap.add_argument("--no-llm", action="store_true", help="完全离线（规则兜底）")
+    ap.add_argument("--pipeline", default="slice", choices=["slice", "main"],
+                    help="采样器：slice=切片均匀采样；main=收缩域+三区配额（G4 主流程）")
     ap.add_argument("--check-only", action="store_true",
                     help="只做「定值自检」（不采样、不做可行域探测）")
     ap.add_argument("--quiet", action="store_true")
@@ -854,7 +920,7 @@ def main(argv=None) -> int:
         raw = json.loads(a.json) if a.json else None
     r = run(text=a.text, raw_json=raw, n=a.n, model=a.model, seed=a.seed,
             out_dir=a.out, no_llm=a.no_llm, quiet=a.quiet,
-            check_only=a.check_only)
+            check_only=a.check_only, pipeline=a.pipeline)
     return 0 if r.get("ok") else 2
 
 

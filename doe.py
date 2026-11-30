@@ -1016,7 +1016,8 @@ def sample_by_spec(spec: Dict, n_total: int = 150, seed: Optional[int] = None,
                    overshoot: float = 1.3, batch0: int = 400,
                    max_batches: int = 40, params: Optional[guard.Params] = None,
                    guard_prefix: str = "", log_path: str = "",
-                   verbose: bool = True, batch: Optional[int] = None) -> Dict:
+                   verbose: bool = True, batch: Optional[int] = None,
+                   fixed: Optional[Dict[str, float]] = None) -> Dict:
     """按 zone 规格生成 n_total 个合格样本。
 
     spec 必须已通过 validate_spec。返回 {"rows": [...], "log": {...}}。
@@ -1024,7 +1025,8 @@ def sample_by_spec(spec: Dict, n_total: int = 150, seed: Optional[int] = None,
     # ---- 有 domain 就走「收缩边界 + 分区」（方式 2）----
     if spec.get("domain") and dz is not None:
         return _sample_by_domain(spec, n_total, seed, params,
-                                 guard_prefix, log_path, verbose, batch=batch)
+                                 guard_prefix, log_path, verbose, batch=batch,
+                                 fixed=fixed)
 
     zones = spec["zones"]
     by_name = {z["name"]: z for z in zones}
@@ -1153,7 +1155,8 @@ def sample_by_spec(spec: Dict, n_total: int = 150, seed: Optional[int] = None,
 def _sample_by_domain(spec: Dict, n_total: int, seed: Optional[int],
                       params: Optional[guard.Params], guard_prefix: str,
                       log_path: str, verbose: bool,
-                      batch: Optional[int] = None) -> Dict:
+                      batch: Optional[int] = None,
+                      fixed: Optional[Dict[str, float]] = None) -> Dict:
     """调用 sampling/domain_zones 在「域 ∩ 区」内分块采样，并映射成统一日志。
 
     与旧路径的区别只在撒点范围：从全宽边界换成 box_k = 域 ∩ 区。
@@ -1163,7 +1166,8 @@ def _sample_by_domain(spec: Dict, n_total: int, seed: Optional[int],
     dom = {"bounds": spec["domain"]["bounds"], "coupling": {}}
     res = dz.sample_domain_zones({"domain": dom, "zones": spec["zones"]},
                                  n_total=n_total, seed=seed,
-                                 **({"batch": int(batch)} if batch else {}))
+                                 **({"batch": int(batch)} if batch else {}),
+                                 **({"fixed": fixed} if fixed else {}))
     rows, lg = res["rows"], res["log"]
     # 补上 zone_weight（下游 CSV 要这一列）
     wz = {z["name"]: z["weight"] for z in spec["zones"]}

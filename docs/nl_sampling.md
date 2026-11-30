@@ -208,16 +208,39 @@ $env:LLM_API_KEY = (Get-Content rag\llm_key.txt -Raw).Trim()
 | G | D=38 | D 超 [40,100] | `FC_SPACE`、`BATT_RADIAL` | ❌ |
 | H | Ka=Kc=0.28 | — | 无（和 0.56 < 0.6） | ✅ |
 
-## 八、与主管线的接口
+## 八、与主管线的接口（**已接入**）
 
-当前版本对**自由变量**做的是「切片内均匀 LHS + 拒绝采样」，等价于 G1（全域）的口径，
-**没有**接入「LLM 收缩域 + 三区配额」（G4）。两种接法：
+`sample_from_nl.run(..., pipeline="main")` 会走 **G4 主流程**：
 
-1. **轻量**：`--use-domain` —— 先调 `sample_loop` 的第 1 轮提示词拿一份 3% 域 + 三区谓词，
-   把域的 bounds 与 `fixed`/`ranges` 求交后作为切片的采样盒（可复用 `probe_slice` / `sample_in_slice`）。
-2. **完整**：把 `fixed` 作为额外的"等式约束"传给 `doe.sample_by_spec`，
-   在 `_parse_domain` 之后把定值维折叠（`rescale_domain` 需要跳过被折叠的维），
-   再走三区配额——收益是能同时给出 GOOD/RISK/FILL 分层。
+```
+用户定值 + 区间
+   │
+   ├─ 调 sample_loop 的第 1 轮提示词（P_ROUND1）拿 domain + zones
+   │   （提示词里会附上「用户已固定的参数」，让域放在定值周围）
+   ├─ doe.validate_spec：权重带 / RISK 上界 / 体积强制 3%
+   └─ doe.sample_by_spec(..., fixed=定值)
+        └─ domain_zones.sample_domain_zones(fixed=...)
+             · 定值维的域被收成零宽 [v, v]
+             · 重参数化自动退化：L/D 谓词在 L 固定时反解 D = L/r
+             · 配额（65/30/5）+ overshoot 1.15 + maximin 挑点，全部照旧
+```
+
+- 命令行：`--pipeline main`（不加则用旧的切片采样 `slice`）
+- 对话入口：`chat_agent` 的 `run_sampling` **默认就是 main**，失败自动回退 slice
+
+**实测（定值 wheelbase=250、arm_t=6，n=40）**：
+
+| 指标 | 主流程 | 切片采样（旧） |
+|---|---|---|
+| 判定数 N | 63~87 | 74 |
+| 池内合格率 | 63.5%~94% | 54% |
+| 分区构成 | **GOOD 26 / RISK 11 / FILL 3** | 无配额（事后贴标） |
+
+**两个要注意的点**：
+
+1. 若域与定值错开（例如 arm_t 定死后无法满足 GOOD 的宽厚比），该区会为空，
+   缺口由 `FILL_BACKFILL` 回填——报告里会显式给出 `GOOD 区在给定定值下为空` 的警告，不掩盖。
+2. 因此 `P_ROUND1` 现在会收到「用户已固定参数」上下文；模型据此把域放到定值附近。
 
 ## 九、已知局限
 
@@ -255,7 +278,7 @@ $env:LLM_API_KEY = (Get-Content rag\llm_key.txt -Raw).Trim()
 | action | 程序做什么 |
 |---|---|
 | `reply` | 直接回显；若问「有哪些参数」则附参数表 |
-| `sample` | 合并参数 → `sample_from_nl.run()` → 回显交付数 / 池内合格率 / margin / 分区 / CSV |
+| `sample` | 合并参数 → `sample_from_nl.run(pipeline="main")`（收缩域+三区配额）→ 回显交付数 / 池内合格率 / margin / 分区 / CSV |
 | `model` | 报「未接入」+ 缺什么（`aircraft.py:build_from_csv` 需改逐行读取） |
 | `optimize` | 报「未接入」+ 前置条件（需要有限元产出的 mass/u/σ） |
 
