@@ -60,6 +60,8 @@ $env:LLM_PROVIDER = 'deepseek'; $env:LLM_MODEL = 'deepseek-chat'
 
 ## 版本与提交约定
 
+远程仓库：<https://github.com/duanyaodong/bishe>（私有/公开以仓库设置为准）
+
 见 [docs/git_workflow.md](docs/git_workflow.md)。简版：
 
 ```powershell
