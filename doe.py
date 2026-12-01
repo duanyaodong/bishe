@@ -872,8 +872,7 @@ def validate_spec(spec: Dict, round_no: int = 0,
         warnings.extend(gw)
 
     # ---- 收缩域（可选）：先解析，因为它决定后面用哪种体积口径 ----
-    domain = _parse_domain(spec.get("domain"), warnings,
-                           pinned=list((pinned or {}).keys()))
+    domain = _parse_domain(spec.get("domain"), warnings, pinned=pinned)
 
     # ---- 区体积 ----
     # 有 domain 时，区的体积是相对「域」而非全局框，因此不做全局口径的收窄/放宽，
@@ -1021,6 +1020,9 @@ def _parse_domain(dom_in, warnings: List[str],
         g_lo, g_hi = BOUND[dn]
         a, b = max(g_lo, a), min(g_hi, b)
         if b - a < 1e-9:
+            if dn in set(pinned or {}):
+                db[dn] = [a, b]      # 定值维零宽 band 是正常的（LLM 按定值写）
+                continue
             warnings.append(f"domain.{k} 与宽边界无交集，已丢弃")
             continue
         db[dn] = [a, b]
@@ -1030,8 +1032,9 @@ def _parse_domain(dom_in, warnings: List[str],
             db[n] = list(BOUND[n])
         warnings.append(f"domain 缺少 {missing}，这些维度按宽边界处理")
 
-    pinned = list(pinned or [])
-    vol = _db_volume(db, pinned)
+    pinned_set = set(pinned or {})
+    pinned = sorted(pinned_set)
+    vol = _db_volume(db, pinned_set)
     vol0 = vol
     label = "自由维体积" if pinned else "domain 体积"
     if DOMAIN_VOL_TARGET is not None and abs(vol - DOMAIN_VOL_TARGET) > 1e-4:

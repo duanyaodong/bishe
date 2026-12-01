@@ -784,11 +784,12 @@ def run(text: str = "", raw_json: Optional[Dict] = None, n: Optional[int] = None
                   for z in spec["zones"]}
             pipe_note = (f"（主流程：3% 收缩域 + 三区配额；N={lg.get('pool_size')}，"
                          f"池内合格率 {lg.get('pool_pass_rate')}%）")
+            # validate_spec 的告警（体积口径、GOOD 分层降级等）必须带给调用方，
+            # 否则 LLM/用户看不到“某个 GOOD 指标被定值锁死”这类关键信息。
+            warns_main = list(swarns or [])
             if gm.get("GOOD", 0) == 0:
-                warns_main = ["GOOD 区在给定定值下为空（域内没有满足 GOOD 谓词的点），"
-                              "缺口由 FILL_BACKFILL 回填"]
-            else:
-                warns_main = []
+                warns_main.append("GOOD 区在给定定值下为空（域内没有满足 GOOD 谓词的点），"
+                                  "缺口由 FILL_BACKFILL 回填")
         except Exception as e:
             return {"ok": False, "reason": "SPEC_FAILED", "fixed": fixed,
                     "ranges": ranges,
