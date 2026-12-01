@@ -337,6 +337,98 @@ def _pred_value(key: str, x: Dict[str, float], rec: Optional[Dict]) -> Optional[
     return None
 
 
+# GOOD 三大指标各自的依赖维（pinned 用规范名：L/D/arm_w/arm_t/a_ratio/c_ratio）
+GOOD_PRIORITY_DEPS = {
+    "L_over_D": ("L", "D"),
+    "arm_w_over_arm_t": ("arm_w", "arm_t"),
+    "Ka_plus_Kc": ("a_ratio", "c_ratio"),
+    "b_over_L": ("a_ratio", "c_ratio"),
+}
+
+
+def _locked_indicator_value(key: str, pinned: Dict[str, float]) -> Optional[float]:
+    try:
+        if key == "L_over_D":
+            return float(pinned["L"]) / float(pinned["D"])
+        if key == "arm_w_over_arm_t":
+            return float(pinned["arm_w"]) / float(pinned["arm_t"])
+        if key == "Ka_plus_Kc":
+            return float(pinned["a_ratio"]) + float(pinned["c_ratio"])
+        if key == "b_over_L":
+            return 1.0 - float(pinned["a_ratio"]) - float(pinned["c_ratio"])
+    except (KeyError, ZeroDivisionError, TypeError):
+        return None
+    return None
+
+
+def _apply_good_priority(ranges: Dict, pinned: Optional[Dict[str, float]]):
+    """GOOD 的分层优先级：被定值锁死的指标不再参与判定，避免 GOOD 恒空。
+
+    规则（与用户约定一致）：
+      A. 三个指标都可调           → 原规则（三者同时落在稳健区间）
+      B. 部分指标被锁死           → 剔除锁死维度的判据，其余可调指标同时满足
+         · 锁在稳健带外 → 必须剔除（否则 GOOD 必空）
+         · 锁在稳健带内 → 恒真，移出筛选（不改变结果，只让规格更干净）
+      C. 全部指标被锁死、没有可调 → 不存在几何 GOOD 子域（用不可能谓词占位，全部回填）
+
+    返回 (new_ranges, info, warnings)。info 可 JSON 化，随规格一起返回给上层/LLM。
+    """
+    pinned = dict(pinned or {})
+    info = {"status": "A", "free": [], "locked_in": [], "locked_out": [],
+            "pinned": sorted(pinned.keys()),
+            "original": {k: list(v) for k, v in ranges.items()}}
+    if not ranges:
+        info["status"] = "A" if not pinned else "B"
+        return {}, info, []
+    if not pinned:
+        info["free"] = [k for k in ranges if k in GOOD_PRIORITY_DEPS]
+        return {k: list(v) for k, v in ranges.items()}, info, []
+
+    any_free_dim = any(n not in pinned for n in NAMES)
+    new: Dict[str, List[float]] = {}
+    warns: List[str] = []
+    for key, rng in ranges.items():
+        try:
+            lo, hi = float(rng[0]), float(rng[1])
+        except (TypeError, IndexError, ValueError):
+            continue
+        deps = GOOD_PRIORITY_DEPS.get(key)
+        if deps is None:
+            # margin 这类整体判据：只要还有自由维就仍然可调
+            if any_free_dim:
+                info["free"].append(key)
+                new[key] = [lo, hi]
+            else:
+                info["locked_out"].append({"key": key, "value": None, "range": [lo, hi]})
+                warns.append(f"GOOD：{key} 在所有维度都被定值时无法构成区间，已剔除")
+            continue
+        if all(d in pinned for d in deps):
+            v = _locked_indicator_value(key, pinned)
+            if v is None:
+                continue
+            if lo - 1e-9 <= v <= hi + 1e-9:
+                info["locked_in"].append({"key": key, "value": round(v, 6), "range": [lo, hi]})
+                warns.append(f"GOOD：{key} 被定值锁定为 {v:.3g}，仍在稳健带 "
+                             f"[{lo:g}, {hi:g}] 内 → 恒真，已移出筛选")
+            else:
+                info["locked_out"].append({"key": key, "value": round(v, 6), "range": [lo, hi]})
+                warns.append(f"GOOD：{key} 被定值锁定为 {v:.3g}，超出稳健带 "
+                             f"[{lo:g}, {hi:g}] → 已剔除（否则 GOOD 必空）")
+            continue
+        info["free"].append(key)
+        new[key] = [lo, hi]
+
+    if not new:
+        info["status"] = "C"
+        warns.append("当前参数下没有可调的 GOOD 指标（全部被定值锁定）→ "
+                     "不存在几何 GOOD 子域，样本将由 FILL/回填产生")
+        # 占位谓词：PASS 样本的 n_fail 恒为 0，永远不命中 → GOOD 区为空
+        return {"n_fail": [1, 10 ** 6]}, info, warns
+
+    info["status"] = "B" if (info["locked_in"] or info["locked_out"]) else "A"
+    return new, info, warns
+
+
 def zone_hit(x: Dict[str, float], rec: Optional[Dict], zone: Dict) -> bool:
     """判断一条样本是否落在某个区内（所有谓词取合取）。"""
     for key, rng in (zone.get("ranges") or {}).items():
@@ -768,6 +860,17 @@ def validate_spec(spec: Dict, round_no: int = 0,
     for z in out_zones:
         z["weight"] = fixed_w[z["name"]]
 
+    # ---- GOOD 分层优先级：定值锁死的指标不参与判定 ----
+    good_zone = next((z for z in out_zones if z["name"] == "GOOD"), None)
+    good_rule = None
+    if good_zone is not None:
+        nr, good_rule, gw = _apply_good_priority(good_zone.get("ranges") or {},
+                                                 pinned)
+        good_zone["ranges"] = nr
+        if good_rule["status"] == "C":
+            good_zone["status"] = "empty"
+        warnings.extend(gw)
+
     # ---- 收缩域（可选）：先解析，因为它决定后面用哪种体积口径 ----
     domain = _parse_domain(spec.get("domain"), warnings,
                            pinned=list((pinned or {}).keys()))
@@ -785,6 +888,9 @@ def validate_spec(spec: Dict, round_no: int = 0,
         vol_info["domain_volume"] = round(_db_volume(domain["bounds"],
                                                      (pinned or {}).keys()), 6)
         for z in out_zones:
+            if z.get("status") == "empty":
+                vol_info[z["name"]] = {"empty": True}
+                continue
             frac = estimate_volume(z, zpts)
             vol_info[z["name"]] = {"fraction_of_domain": round(frac, 4)}
             where = "切片（自由维域）" if pinned else "域"
@@ -794,6 +900,9 @@ def validate_spec(spec: Dict, round_no: int = 0,
                 warnings.append(f"GOOD 占{where}的 {frac:.1%}，几乎等于全域，分区失去意义")
     else:
         for i, z in enumerate(out_zones):
+            if z.get("status") == "empty":
+                vol_info[z["name"]] = {"empty": True}
+                continue
             cap = VOLUME_CAP.get(z["name"])
             floor = VOLUME_FLOOR.get(z["name"])
             v0 = estimate_volume(z, pts)
@@ -818,6 +927,7 @@ def validate_spec(spec: Dict, round_no: int = 0,
             }
 
     fixed = {
+        "good_rule": good_rule,
         "round": int(round_no or spec.get("round") or 0),
         "source": str(spec.get("source", "llm")),
         "confidence": str(spec.get("confidence", "medium")),
@@ -1028,8 +1138,13 @@ def sample_by_spec(spec: Dict, n_total: int = 150, seed: Optional[int] = None,
 
     zones = spec["zones"]
     by_name = {z["name"]: z for z in zones}
-    need = {z["name"]: int(round(z["weight"] * n_total)) for z in zones}
-    need["GOOD"] += n_total - sum(need.values())          # 舍入误差归 GOOD
+    need = {z["name"]: (0 if z.get("status") == "empty"
+                        else int(round(z["weight"] * n_total))) for z in zones}
+    rem = n_total - sum(need.values())
+    if rem:
+        anchor = ("GOOD" if need.get("GOOD", 0) > 0
+                  else ("FILL" if "FILL" in need else zones[0]["name"]))
+        need[anchor] += rem
     target = {n: max(need[n], int(math.ceil(need[n] * overshoot))) for n in need}
 
     got: Dict[str, List[Tuple[Dict, Dict]]] = {n: [] for n in need}

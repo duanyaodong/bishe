@@ -310,8 +310,15 @@ def sample_domain_zones(spec: Dict, n_total: int = 150, seed: Optional[int] = No
             if k in dom.get("bounds", {}):
                 dom["bounds"][k] = [float(v), float(v)]
 
-    need = {z["name"]: int(round(z["weight"] * n_total)) for z in zones}
-    need["GOOD"] = need.get("GOOD", 0) + (n_total - sum(need.values()))
+    # 被定值锁死的区（status=empty，见 doe._apply_good_priority）不分配配额，
+    # 其份额转给 FILL——否则 GOOD 永远填不满，采样会空转几千个点才回填。
+    need = {z["name"]: (0 if z.get("status") == "empty"
+                        else int(round(z["weight"] * n_total))) for z in zones}
+    rem = n_total - sum(need.values())
+    if rem:
+        anchor = ("GOOD" if need.get("GOOD", 0) > 0
+                  else ("FILL" if "FILL" in need else zones[0]["name"]))
+        need[anchor] = need.get(anchor, 0) + rem
     target = {n: max(need[n], int(math.ceil(need[n] * overshoot))) for n in need}
 
     rows_out: List[Dict] = []

@@ -256,6 +256,18 @@ $env:LLM_PROVIDER = 'deepseek'; $env:LLM_MODEL = 'deepseek-chat'
 ④ 例外：8 个参数全给且只要一个模型 → 直接 build_model
 ```
 
+**定值锁死 GOOD 指标时的降级**（`doe._apply_good_priority`，程序自动执行）：
+
+```
+三个指标：L_over_D、arm_w_over_arm_t、Ka_plus_Kc
+① 某指标的两个变量都被定值锁死：
+   · 锁在稳健带外 → 剔除该判据（否则 GOOD 必空）
+   · 锁在稳健带内 → 视为恒真，移出筛选
+② 三个指标全部锁死 → status=C：不存在几何 GOOD 子域，
+   配额整体让给 FILL（不再空转几千点等回填），并给出明确告警
+③ 结果记录在 spec.good_rule（status / free / locked_in / locked_out）
+```
+
 **建模工具的两条约定**：
 
 1. **单模型 ~3~6 s，批量每个 ~1~4 s**：所以 `start_modeling` 默认只建 5 个，用户明确说「全量/都建」才放大 `limit`（上限 200）。
