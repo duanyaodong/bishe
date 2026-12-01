@@ -1,13 +1,28 @@
 # -*- coding: utf-8 -*-
 """
-aircraft.py —— 整机参数化建模（三个输入：机身长度 L、最大直径 d、轴距 wheelbase）
+aircraft.py —— 整机参数化建模（8 个设计变量）
 ================================================================================
+设计变量（规范名与 doe.BOUNDS / sampling/geom_guard.py 一致）：
+
+    L           机身最大长度 mm
+    D           机身最大直径 mm（历史代码都叫 d，两者等价，内部统一存成 D 和 d）
+    wheelbase   轴距 mm
+    a_ratio     Ka = 艏部长度 / L
+    c_ratio     Kc = 艉部长度 / L
+    n           艏部饱和度（Myring 指数，越大越钝）
+    arm_t       机臂厚度 mm
+    arm_w       机臂宽度 mm
+
 装配思路：机架中心环 = 机身最大直径，装配时**把机身那一段筒壁挖掉、由机环顶替**
 （真装配，不是两个实体互相插进去）。
 
-    python aircraft.py                                   # 默认 L=500 d=100 轴距=225
-    python aircraft.py --L 480 --d 95 --wheelbase 230 --out out/case01
-    python aircraft.py --batch 6 --out out/batch         # 批量（LHS 采样）建模
+用法：
+    python aircraft.py                          # 默认点（L=500 D=100 轴距=230）
+    python aircraft.py --L 300 --D 60 --wheelbase 250 \\
+        --a-ratio 0.22 --c-ratio 0.18 --n 2.0 --arm-t 12 --arm-w 16
+    python aircraft.py --from-csv out\\x\\samples.csv --out out\\cases
+        # 逐行建模：每行自带 8 个设计变量，几何随行变化
+    python aircraft.py --batch 20 --out out\\batch   # 8 维 OLHS 直接批量建模
 
 输出 JSON 摘要（体积/质量/包围盒/有效性），供上层或大模型解析。
 """
@@ -29,6 +44,35 @@ import myring_body_p as mb
 RHO = 1.24e-6       # kg/mm^3（PLA），仅用于报质量
 PROP_D = 127.0      # 5 寸桨直径 = 5 x 25.4 = 127 mm（桨盘中心与电机座轴线重合）
 MIN_GAP = 0.0       # 桨叶之间 / 桨叶与机身之间要求的最小间隙 mm
+
+# 8 个设计变量的规范名与顺序（与 doe.BOUNDS 完全一致；D 在几何内部叫 d）
+DESIGN_VARS = ("L", "D", "wheelbase", "a_ratio", "c_ratio", "n", "arm_t", "arm_w")
+# 列名别名：CSV / JSON / 命令行里允许的别的写法
+_ALIASES = {
+    "d": "D", "D": "D",
+    "W": "wheelbase", "wb": "wheelbase",
+    "Ka": "a_ratio", "ka": "a_ratio",
+    "Kc": "c_ratio", "kc": "c_ratio",
+}
+
+
+def canon_name(name: str) -> str:
+    """列名/键名 → 规范名（未知名字原样返回）。"""
+    name = str(name).strip()
+    return _ALIASES.get(name, name)
+
+
+def _first(*vals, default=None):
+    """返回第一个不是 None 的值。"""
+    for v in vals:
+        if v is not None:
+            return v
+    return default
+
+
+def design_dict(**kw) -> dict:
+    """只取 8 个设计变量，按规范顺序、保留 5 位小数。"""
+    return {k: round(float(kw[k]), 5) for k in DESIGN_VARS if kw.get(k) is not None}
 
 
 def check_prop_clearance(wheelbase: float, d: float, prop_d: float = PROP_D,
@@ -60,18 +104,64 @@ def check_prop_clearance(wheelbase: float, d: float, prop_d: float = PROP_D,
 _OVL = 0.15         # 挖口两端留的搭接量 mm（保证布尔连成一体）
 
 
-def make_params(L: float = 500.0, d: float = 100.0, wheelbase: float = 225.0,
-                **overrides) -> dict:
-    """三个主输入 → 整机完整参数（机身 + 机架）。"""
-    body_keys = ("a_ratio", "c_ratio", "n", "t")
-    frame_keys = ("arm_w", "arm_t")
-    bp = mb.make_params(L=L, d=d, **{k: overrides[k] for k in body_keys if k in overrides})
-    fpk = fp.make_frame_params(bp, wheelbase=wheelbase,
-                               **{k: overrides[k] for k in frame_keys if k in overrides})
-    prop = check_prop_clearance(wheelbase, d, overrides.get("prop_d", PROP_D),
-                                overrides.get("gap", MIN_GAP))
-    return {"body": bp, "frame": fpk, "L": L, "d": d, "wheelbase": wheelbase,
-            "prop": prop}
+def make_params(L: float = None, D: float = None, wheelbase: float = None, *,
+                d: float = None,
+                a_ratio: float = None, c_ratio: float = None, n: float = None,
+                arm_t: float = None, arm_w: float = None,
+                t: float = None, prop_d: float = None, gap: float = None) -> dict:
+    """8 个设计变量 → 整机完整参数（机身 + 机架 + 桨叶间隙检查）。
+
+    没给的量用各模块默认值：L=500、D=100、wheelbase=230、
+    a_ratio=0.225、c_ratio=0.175、n=2.0、arm_w=21、arm_t=0.03·L（夹到 [3,15]）。
+    D 允许写成 d（历史接口），两者等价。
+    """
+    if D is None:
+        D = d
+    L = 500.0 if L is None else float(L)
+    D = 100.0 if D is None else float(D)
+    wheelbase = 230.0 if wheelbase is None else float(wheelbase)
+
+    body_kw = {k: float(v) for k, v in
+               (("a_ratio", a_ratio), ("c_ratio", c_ratio), ("n", n), ("t", t))
+               if v is not None}
+    bp = mb.make_params(L=L, d=D, **body_kw)
+    frame_kw = {k: float(v) for k, v in
+                (("arm_w", arm_w), ("arm_t", arm_t)) if v is not None}
+    fpk = fp.make_frame_params(bp, wheelbase=wheelbase, **frame_kw)
+
+    prop = check_prop_clearance(wheelbase, D,
+                                PROP_D if prop_d is None else float(prop_d),
+                                MIN_GAP if gap is None else float(gap))
+    return {
+        "body": bp,
+        "frame": fpk,
+        "L": L, "D": D, "d": D, "wheelbase": wheelbase,
+        "design": design_dict(L=L, D=D, wheelbase=wheelbase,
+                              a_ratio=bp["a_ratio"], c_ratio=bp["c_ratio"], n=bp["n"],
+                              arm_t=fpk["arm_t"], arm_w=fpk["arm_w"]),
+        "prop": prop,
+    }
+
+
+def params_from_row(row: dict, base: dict = None) -> dict:
+    """把一行数据（CSV / JSON，允许别名）转成 make_params 的关键字。
+
+    · 只认 8 个设计变量，其余列（case / zone / plot …）忽略；
+    · 缺 L / D / wheelbase 时用 base 兜底（旧 5 列 CSV 依赖这一条）；
+    · 缺的其余 5 个变量交给 make_params 自己的默认值。
+    """
+    base = base or {}
+    kw = {}
+    for key, val in (row or {}).items():
+        name = canon_name(key)
+        if name not in DESIGN_VARS or name in kw:
+            continue
+        if isinstance(val, (int, float)):
+            kw[name] = float(val)
+    for k in ("L", "D", "wheelbase"):
+        if k not in kw and base.get(k) is not None:
+            kw[k] = float(base[k])
+    return kw
 
 
 def _body_cutter(bp: dict, fpk: dict) -> cq.Workplane:
@@ -111,6 +201,7 @@ def summary(params: dict, parts: dict = None, assy: cq.Workplane = None) -> dict
     bb = assy.val().BoundingBox()
     return {
         "input": {"L": params["L"], "d": params["d"], "wheelbase": params["wheelbase"]},
+        "design": params.get("design"),
         "body": {"a": round(bp["a"], 2), "b": round(bp["b"], 2), "c": round(bp["c"], 2),
                  "n": bp["n"], "theta_cone_deg": round(bp["theta_cone_deg"], 2),
                  "t": round(bp["t"], 3)},
@@ -189,31 +280,52 @@ def _lhs(n: int, seed: int = 0):
     return rows, metrics
 
 
-def _rows_from_samples(samples, L: float, d: float):
-    """把物理设计变量补成 CSV 行（a/b/c）。arm_t 已是绝对厚度，直接沿用。"""
+def _rows_from_samples(samples, L: float = None, d: float = None):
+    """样本 → CSV 行：补派生量 a/b/c，一律用**该行自己的 L**（8 维下行间不同）。"""
     rows = []
     for s in samples:
         r = dict(s)
-        r["a"] = r["a_ratio"] * L
-        r["c"] = r["c_ratio"] * L
-        r["b"] = L - r["a"] - r["c"]
+        if "L" in r:
+            Lv = float(r["L"])
+        else:
+            Lv = float(_first(L, 500.0))
+            r["L"] = Lv
+        if "D" not in r and d is not None:
+            r["D"] = float(d)
+        r["a"] = r["a_ratio"] * Lv
+        r["c"] = r["c_ratio"] * Lv
+        r["b"] = Lv - r["a"] - r["c"]
         rows.append(r)
     return rows
 
 
-def read_samples_csv(csv_path: str):
-    """读取 doe.py / --samples 生成的 samples.csv，返回设计变量字典列表。"""
+# ------------------------------ CSV 读取 ------------------------------
+def read_samples_csv(csv_path: str) -> list:
+    """读 samples.csv → 每行一个设计变量字典（缺的列不补，交给上层兜底）。
+
+    只保留 8 个设计变量的数值列；case / zone / margin 等其余列忽略。
+    列名接受别名：d→D、W→wheelbase、Ka→a_ratio、Kc→c_ratio。
+    """
+    rows = []
     with open(csv_path, encoding="utf-8-sig") as fh:
-        reader = csv.DictReader(fh)
-        rows = []
-        for r in reader:
-            rows.append({k: float(r[k]) for k in ("a_ratio", "c_ratio", "n",
-                                                  "arm_w", "arm_t")})
+        for raw in csv.DictReader(fh):
+            row = {}
+            for key, val in raw.items():
+                if key is None:
+                    continue
+                name = canon_name(key)
+                if name not in DESIGN_VARS or name in row:
+                    continue
+                try:
+                    row[name] = float(val)
+                except (TypeError, ValueError):
+                    continue
+            rows.append(row)
     return rows
 
 
 def read_meta(csv_path: str) -> dict:
-    """读取同名 _meta.json（里面有 L / d / wheelbase）。"""
+    """读同名 _meta.json（旧 5 列 CSV 的 L / d / wheelbase 定值放在这里）。"""
     meta_path = os.path.splitext(csv_path)[0] + "_meta.json"
     if os.path.exists(meta_path):
         with open(meta_path, encoding="utf-8") as fh:
@@ -222,90 +334,138 @@ def read_meta(csv_path: str) -> dict:
 
 
 def build_from_csv(args) -> int:
-    """按 CSV 里的样本逐个建模导出。"""
+    """按 CSV 逐行建模：每行自带 8 个设计变量，几何随行变化。
+
+    兼容两类 CSV：
+      · 8 列新 CSV（doe.write_csv 的产物）：L / D / wheelbase 逐行生效；
+      · 5 列旧 CSV：缺的三列退回 --L / --D / --wheelbase，再退回同名 _meta.json。
+    单个样本失败不会中断整批，失败原因写进 manifest。
+    """
     rows = read_samples_csv(args.from_csv)
     meta = read_meta(args.from_csv)
-    L = args.L if args.L is not None else meta.get("L", 500.0)
-    d = args.d if args.d is not None else meta.get("d", 100.0)
-    wheelbase = (args.wheelbase if args.wheelbase is not None
-                 else meta.get("wheelbase", 225.0))
+    base = {
+        "L": float(_first(args.L, meta.get("L"), 500.0)),
+        "D": float(_first(args.D, meta.get("D"), meta.get("d"), 100.0)),
+        "wheelbase": float(_first(args.wheelbase, meta.get("wheelbase"), 230.0)),
+    }
+
+    missing = sorted({k for r in rows for k in ("L", "D", "wheelbase") if k not in r})
+    if missing:
+        print(f"[提示] CSV 缺这些列，用兜底值：{missing} → "
+              f"L={base['L']:g} D={base['D']:g} 轴距={base['wheelbase']:g}")
 
     if args.limit:
         rows = rows[:args.limit]
-    base = os.path.abspath(args.out or "out/batch")
-    os.makedirs(base, exist_ok=True)
+    out = os.path.abspath(args.out or "out/batch")
+    os.makedirs(out, exist_ok=True)
 
     print(f"读入 {len(rows)} 个样本：{args.from_csv}")
-    print(f"固定输入：L={L:g}  d={d:g}  轴距={wheelbase:g}   输出：{base}")
-    print(f"桨直径 {args.prop_d:g} mm")
+    print(f"逐行几何：L / D / wheelbase 取每行自己的值；输出：{out}")
+    print(f"桨直径 {args.prop_d:g} mm，缺口间隙 {args.gap:g} mm")
 
     cases, n_ok, n_fail, n_skip = [], 0, 0, 0
     t0 = time.time()
-    for i, s in enumerate(rows):
+    for i, row in enumerate(rows):
         name = f"case_{i:04d}"
-        case_dir = os.path.join(base, name)
-        if args.resume and os.path.exists(os.path.join(case_dir, f"{name}.step")):
+        case_dir = os.path.join(out, name)
+        stem = os.path.join(case_dir, name)
+        if args.resume and os.path.exists(f"{stem}.step"):
             n_skip += 1
-            print(f"[{i + 1}/{len(rows)}] {name} 已存在，跳过")
             continue
+
+        design = params_from_row(row, base=base)
         try:
-            params = make_params(L, d, wheelbase, prop_d=args.prop_d, gap=args.gap, **s)
-            assy = build_assembly(params)
-            info = summary(params, assy=assy)
-            info["files"] = export_assembly(assy, os.path.join(case_dir, name))
+            params = make_params(prop_d=args.prop_d, gap=args.gap, **design)
+            parts = build_parts(params)
+            assy = build_assembly(params, parts)
+            info = summary(params, parts, assy)
+            info["files"] = export_assembly(assy, stem)
             info["ok"] = True
             info["case"] = name
-            info["sample"] = {k: round(v, 5) for k, v in s.items()}
+            info["design"] = params["design"]
+            info["sample"] = {k: round(v, 5) for k, v in row.items()}
+            with open(os.path.join(case_dir, "params.json"), "w",
+                      encoding="utf-8") as fh:
+                json.dump({"case": name, "design": params["design"],
+                           "input": info["input"], "body": info["body"],
+                           "frame": info["frame"], "prop": info["prop"],
+                           "volume_mm3": info["volume_mm3"],
+                           "mass_g": info["mass_g"], "bbox_mm": info["bbox_mm"],
+                           "valid": info["valid"]},
+                          fh, ensure_ascii=False, indent=2)
             n_ok += 1
         except Exception as exc:
-            info = {"ok": False, "case": name, "error": str(exc), "sample": s,
-                    "input": {"L": L, "d": d, "wheelbase": wheelbase}}
+            info = {"ok": False, "case": name, "error": str(exc),
+                    "design": design, "sample": row}
             n_fail += 1
         cases.append(info)
 
         elapsed = time.time() - t0
         eta = elapsed / max(1, (i + 1)) * (len(rows) - i - 1)
+        dg = info.get("design") or {}
+        tag = " ".join(f"{k}={dg[k]:g}" for k in ("L", "D", "wheelbase") if k in dg)
         if info["ok"]:
-            print(f"[{i + 1}/{len(rows)}] {name}  {info['mass_g']:.1f} g  "
-                  f"valid={info['valid']}   (已用 {elapsed:.0f}s, 预计还需 {eta:.0f}s)")
+            print(f"[{i + 1}/{len(rows)}] {name}  {tag}  "
+                  f"{info['mass_g']:.1f} g  valid={info['valid']}  "
+                  f"(已用 {elapsed:.0f}s, 预计还需 {eta:.0f}s)")
         else:
-            print(f"[{i + 1}/{len(rows)}] {name}  失败：{info['error']}")
+            print(f"[{i + 1}/{len(rows)}] {name}  {tag}  失败：{info['error']}")
 
-    manifest = {"input": {"L": L, "d": d, "wheelbase": wheelbase, "prop_d": args.prop_d},
-                "csv": os.path.abspath(args.from_csv),
-                "n_total": len(rows), "n_ok": n_ok, "n_fail": n_fail, "n_skip": n_skip,
-                "elapsed_s": round(time.time() - t0, 1), "cases": cases}
-    with open(os.path.join(base, "manifest.json"), "w", encoding="utf-8") as fh:
+    manifest = {
+        "csv": os.path.abspath(args.from_csv),
+        "base": base,
+        "geometry_per_row": not missing,
+        "n_total": len(rows), "n_ok": n_ok, "n_fail": n_fail, "n_skip": n_skip,
+        "elapsed_s": round(time.time() - t0, 1), "cases": cases,
+    }
+    with open(os.path.join(out, "manifest.json"), "w", encoding="utf-8") as fh:
         json.dump(manifest, fh, ensure_ascii=False, indent=2)
 
     print("=" * 60)
     print(f"完成：成功 {n_ok}，失败 {n_fail}，跳过 {n_skip}，用时 {manifest['elapsed_s']} s")
-    if n_ok == 0 and n_fail > 0:
-        first = next((c for c in cases if not c["ok"]), None)
-        print("[提示] 全部失败，先看第一条原因：")
-        print("       " + (first["error"] if first else ""))
-        print("       常见原因：轴距与桨叶约束不匹配（5 寸桨 + φ100 机身最少 227 mm，"
-              "用 --wheelbase 230 试试）")
-    print(f"-> {os.path.join(base, 'manifest.json')}")
+    if n_fail:
+        reasons = {}
+        for c in cases:
+            if not c["ok"]:
+                key = str(c["error"]).split("：")[0][:40]
+                reasons[key] = reasons.get(key, 0) + 1
+        print("[失败原因分布]")
+        for k, v in sorted(reasons.items(), key=lambda kv: -kv[1]):
+            print(f"  {v:4d} 次  {k}")
+        print(f"      第一条：{next(c['error'] for c in cases if not c['ok'])}")
+        print("      常见原因：轴距与桨叶约束不匹配（5 寸桨 + φ100 机身最少 227 mm）")
+    print(f"-> {os.path.join(out, 'manifest.json')}")
     return 0 if n_fail == 0 else 2
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="整机参数化建模（L / d / 轴距）")
-    ap.add_argument("--L", type=float, default=500.0, help="机身最大长度 mm")
-    ap.add_argument("--d", type=float, default=100.0, help="机身最大直径 mm")
-    ap.add_argument("--wheelbase", type=float, default=225.0, help="轴距 mm")
+    ap = argparse.ArgumentParser(description="整机参数化建模（8 个设计变量）")
+    ap.add_argument("--L", type=float, default=None, help="机身最大长度 mm（默认 500）")
+    ap.add_argument("--D", "--d", dest="D", type=float, default=None,
+                    help="机身最大直径 mm（默认 100）")
+    ap.add_argument("--wheelbase", type=float, default=None, help="轴距 mm（默认 230）")
+    ap.add_argument("--a-ratio", type=float, default=None,
+                    help="Ka = 艏部长度 / L，范围 [0.15, 0.30]（默认 0.225）")
+    ap.add_argument("--c-ratio", type=float, default=None,
+                    help="Kc = 艉部长度 / L，范围 [0.15, 0.30]（默认 0.175）")
+    ap.add_argument("--n", type=float, default=None,
+                    help="艏部饱和度 n，范围 [1.5, 3.0]（默认 2.0）")
+    ap.add_argument("--arm-t", type=float, default=None,
+                    help="机臂厚度 mm，范围 [3, 15]（默认 0.03·L 再夹到该区间）")
+    ap.add_argument("--arm-w", type=float, default=None,
+                    help="机臂宽度 mm，范围 [15, 27]（默认 21）")
     ap.add_argument("--prop-d", type=float, default=PROP_D, help="桨直径 mm（5 寸 = 127）")
     ap.add_argument("--gap", type=float, default=MIN_GAP, help="桨叶间隙要求 mm")
     ap.add_argument("--out", default="", help="导出前缀，例如 out/case01")
     ap.add_argument("--json", action="store_true", help="只输出 JSON 摘要")
     ap.add_argument("--show", default="all", choices=["all", "body", "frame", "none"],
                     help="OCP CAD Viewer 显示内容")
-    ap.add_argument("--from-csv", default="", help="按 samples.csv 批量建模（可直接用 --samples 生成的那个 CSV）")
+    ap.add_argument("--from-csv", default="", help="按 samples.csv 逐行批量建模")
     ap.add_argument("--limit", type=int, default=0, help="只建前 N 个（调试用）")
     ap.add_argument("--resume", action="store_true", help="跳过已生成的 case")
-    ap.add_argument("--samples", type=int, default=0, help="只生成 N 个最优拉丁超立方样本（写 CSV，不建模）")
-    ap.add_argument("--batch", type=int, default=0, help="批量 LHS 采样个数（>0 时忽略 --L/--d）")
+    ap.add_argument("--samples", type=int, default=0,
+                    help="只生成 N 个 8 维最优拉丁超立方样本（写 CSV，不建模）")
+    ap.add_argument("--batch", type=int, default=0, help="批量 LHS 采样并直接建模")
     ap.add_argument("--seed", type=int, default=0, help="批量采样随机种子")
     args = ap.parse_args(argv)
 
@@ -316,10 +476,11 @@ def main(argv=None) -> int:
         base = os.path.abspath(args.out or "out/doe")
         samples, quality = _lhs(args.samples, args.seed)
         path_csv = os.path.join(base, "samples.csv")
-        doe.write_csv(_rows_from_samples(samples, args.L, args.d),
+        doe.write_csv(_rows_from_samples(samples),
                       path_csv,
                       {"n": args.samples, "seed": args.seed, "quality": quality,
-                       "L": args.L, "d": args.d, "wheelbase": args.wheelbase})
+                       "geometry": "per_row",
+                       "note": "8 维：L/D/wheelbase 逐行给出，无全局定值"})
         print(f"[OLHS] n={args.samples}  Φp={quality['phi_p']}  "
               f"最大|相关|={quality['max_abs_corr']}")
         print(json.dumps({"samples": args.samples, "csv": path_csv, "quality": quality},
@@ -333,31 +494,40 @@ def main(argv=None) -> int:
               f"最大|相关|={quality['max_abs_corr']}")
         rows = []
         for i, s in enumerate(samples):
+            name = f"case_{i:04d}"
             try:
-                params = make_params(args.L, args.d, args.wheelbase,
-                                     prop_d=args.prop_d, gap=args.gap, **s)
-                assy = build_assembly(params)
-                info = summary(params, assy=assy)
-                files = export_assembly(assy, os.path.join(base, f"case_{i:04d}"))
-                info["files"] = files
+                params = make_params(prop_d=args.prop_d, gap=args.gap, **s)
+                parts = build_parts(params)
+                assy = build_assembly(params, parts)
+                info = summary(params, parts, assy)
+                info["files"] = export_assembly(assy, os.path.join(base, name, name))
+                info["design"] = params["design"]
                 info["ok"] = True
+                info["case"] = name
             except Exception as exc:          # 单个样本失败不影响整批
-                info = {"ok": False, "case": f"{i:04d}", "error": str(exc),
-                        "input": {"L": args.L, "d": args.d, "wheelbase": args.wheelbase}}
+                info = {"ok": False, "case": name, "error": str(exc),
+                        "design": {k: round(v, 5) for k, v in s.items()}}
                 print(f"[{i + 1}/{args.batch}] 跳过：{exc}")
             rows.append(info)
             if info["ok"]:
-                print(f"[{i + 1}/{args.batch}] " + json.dumps(info["input"]) +
-                      f"  mass={info['mass_g']}g  valid={info['valid']}")
-        doe.write_csv(_rows_from_samples(samples, args.L, args.d),
-                      os.path.join(base, "samples.csv"),
-                      {"n": args.batch, "seed": args.seed, "quality": quality})
+                dg = info["design"]
+                print(f"[{i + 1}/{args.batch}] L={dg['L']:.1f} D={dg['D']:.1f} "
+                      f"wb={dg['wheelbase']:.1f}  mass={info['mass_g']}g  "
+                      f"valid={info['valid']}")
+        doe.write_csv(_rows_from_samples(samples), os.path.join(base, "samples.csv"),
+                      {"n": args.batch, "seed": args.seed, "quality": quality,
+                       "geometry": "per_row"})
         with open(os.path.join(base, "manifest.json"), "w", encoding="utf-8") as fh:
-            json.dump({"quality": quality, "cases": rows}, fh, ensure_ascii=False, indent=2)
+            json.dump({"quality": quality, "n_ok": sum(1 for r in rows if r["ok"]),
+                       "n_fail": sum(1 for r in rows if not r["ok"]),
+                       "cases": rows}, fh, ensure_ascii=False, indent=2)
         print(f"-> {base}/manifest.json")
         return 0
 
-    params = make_params(args.L, args.d, args.wheelbase, prop_d=args.prop_d, gap=args.gap)
+    params = make_params(args.L, args.D, args.wheelbase,
+                         a_ratio=args.a_ratio, c_ratio=args.c_ratio, n=args.n,
+                         arm_t=args.arm_t, arm_w=args.arm_w,
+                         prop_d=args.prop_d, gap=args.gap)
     parts = build_parts(params)
     assy = build_assembly(params, parts)
     info = summary(params, parts, assy)
@@ -367,12 +537,13 @@ def main(argv=None) -> int:
     if args.json:
         print(json.dumps(info, ensure_ascii=False))
     else:
-        i, b, f = info["input"], info["body"], info["frame"]
-        print("=" * 62)
-        print(f"输入：机身长 {i['L']:g}  最大直径 {i['d']:g}  轴距 {i['wheelbase']:g}")
-        print(f"机身：a={b['a']:g} b={b['b']:g} c={b['c']:g}  n={b['n']}  "
-              f"艉锥角={b['theta_cone_deg']:g}°  "
-              f"壁厚 {b['t']} mm")
+        dg, b, f = info["design"], info["body"], info["frame"]
+        print("=" * 74)
+        print(f"输入：L={dg['L']:g}  D={dg['D']:g}  轴距={dg['wheelbase']:g}  "
+              f"Ka={dg['a_ratio']:g}  Kc={dg['c_ratio']:g}  n={dg['n']:g}  "
+              f"arm_t={dg['arm_t']:g}  arm_w={dg['arm_w']:g}")
+        print(f"机身：a={b['a']:g} b={b['b']:g} c={b['c']:g}  "
+              f"艉锥角={b['theta_cone_deg']:g}°  壁厚 {b['t']} mm")
         print(f"机架：臂宽 {f['arm_w']:g}  臂厚 {f['arm_t']}  中心盘 φ{f['ring_od']:g}  "
               f"电机座 φ{f['pad_d']:g}  位置 x={f['x_top']:g}~{f['x_bottom']:g}")
         print(f"体积：机身 {info['volume_mm3']['body']:,.0f}  机架 {info['volume_mm3']['frame']:,.0f}  "
@@ -382,14 +553,14 @@ def main(argv=None) -> int:
               f"相邻间隙 {pp.get('adjacent_clearance_mm', 0):g}  "
               f"桨-机身间隙 {pp.get('body_clearance_mm', 0):g}  "
               f"最小轴距 {pp.get('min_wheelbase_mm', 0):g}")
-        print("满足结构要求")
         print(f"质量 {info['mass_g']:.1f} g   包围盒 {' × '.join(str(v) for v in info['bbox_mm'])} mm")
         print(f"实体 {info['solids']}  isValid={info['valid']}")
-        print("=" * 62)
+        print("=" * 74)
         if "files" in info:
             print("-> " + "  ".join(info["files"]))
 
-    show_in_viewer(parts, args.show)
+    if not args.json:
+        show_in_viewer(parts, args.show)
     return 0
 
 

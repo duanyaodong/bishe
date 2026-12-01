@@ -67,12 +67,20 @@ def _ensure_dir(out_dir: str):
 
 def generate(L: float, d: float, wheelbase: float, prop_d: float = 127.0,
              out_dir: str = None, name: str = "aircraft",
-             export_stl: bool = True, gap: float = 0.0) -> dict:
-    """生成单个整机模型并导出，返回结果字典（不会抛异常，失败给 ok=False）。"""
+             export_stl: bool = True, gap: float = 0.0,
+             a_ratio: float = None, c_ratio: float = None, n: float = None,
+             arm_t: float = None, arm_w: float = None) -> dict:
+    """生成单个整机模型并导出，返回结果字典（不会抛异常，失败给 ok=False）。
+
+    L / d / wheelbase 之外，其余 5 个设计变量（Ka、Kc、n、arm_t、arm_w）
+    都是可选的；不给就走各模块默认值。
+    """
     try:
         L, d, wheelbase = float(L), float(d), float(wheelbase)
-        params = aircraft.make_params(L=L, d=d, wheelbase=wheelbase,
-                                      prop_d=float(prop_d), gap=float(gap))
+        params = aircraft.make_params(L=L, D=d, wheelbase=wheelbase,
+                                      prop_d=float(prop_d), gap=float(gap),
+                                      a_ratio=a_ratio, c_ratio=c_ratio, n=n,
+                                      arm_t=arm_t, arm_w=arm_w)
     except (TypeError, ValueError) as exc:
         return {"ok": False, "error": str(exc), "input": {"L": L, "d": d, "wheelbase": wheelbase}}
 
@@ -122,6 +130,11 @@ def main(argv=None) -> int:
     ap.add_argument("--wheelbase", type=float, required=True, help=INPUT_DOC["wheelbase"])
     ap.add_argument("--prop-d", type=float, default=127.0, help=INPUT_DOC["prop_d"])
     ap.add_argument("--gap", type=float, default=0.0, help="桨叶最小间隙 mm")
+    ap.add_argument("--a-ratio", type=float, default=None, help="Ka = 前段长度/L")
+    ap.add_argument("--c-ratio", type=float, default=None, help="Kc = 尾段长度/L")
+    ap.add_argument("--n", type=float, default=None, help="艏部饱和度 n")
+    ap.add_argument("--arm-t", type=float, default=None, help="机臂厚度 mm")
+    ap.add_argument("--arm-w", type=float, default=None, help="机臂宽度 mm")
     ap.add_argument("--out", default="", help="输出目录（默认 桌面/穿越机模型/L*_d*_wb*）")
     ap.add_argument("--name", default="aircraft", help="文件名前缀")
     ap.add_argument("--no-stl", action="store_true", help="只要 STEP")
@@ -130,7 +143,9 @@ def main(argv=None) -> int:
 
     res = generate(args.L, args.d, args.wheelbase, prop_d=args.prop_d,
                    out_dir=args.out or None, name=args.name,
-                   export_stl=not args.no_stl, gap=args.gap)
+                   export_stl=not args.no_stl, gap=args.gap,
+                   a_ratio=args.a_ratio, c_ratio=args.c_ratio, n=args.n,
+                   arm_t=args.arm_t, arm_w=args.arm_w)
 
     if args.json:
         print(json.dumps(res, ensure_ascii=False))

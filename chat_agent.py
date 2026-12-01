@@ -250,10 +250,11 @@ class Agent:
         return "\n".join(lines)
 
     def model_stage(self) -> str:
-        return ("🛠 建模阶段还没有接入这条对话链路。\n"
-                "   现状：需要先把 aircraft.py:224 的 build_from_csv() 改成**逐行**读取 CSV"
-                "（现在它把 L/D/wheelbase 当全局常量，150 个样本会建成同一尺寸）。\n"
-                "   接口已约定：输入 samples.csv（8 变量）→ 输出 cases/*.step + manifest.json。")
+        return ("🛠 建模脚本已支持 8 个设计变量逐行驱动，但还没接进这条对话链路。\n"
+                "   现状：aircraft.py 的 build_from_csv() 已按每行自己的 L/D/wheelbase 建模"
+                "（2026-12-01 修复）；缺的是把样例结果回显给对话。\n"
+                "   接口已约定：输入 samples.csv（8 变量）→ 输出 cases/*.step + params.json + manifest.json。\n"
+                "   命令行可用：python aircraft.py --from-csv <samples.csv> --out out\\cases")
 
     def optimize_stage(self) -> str:
         return ("🎯 多目标优化阶段还没有接入这条对话链路。\n"
@@ -302,9 +303,8 @@ class Agent:
                                         "margin_median", "zones", "csv")}}
             if name == "start_modeling":
                 return {"ok": False, "stage": "modeling",
-                        "missing": ["aircraft.build_from_csv 改成逐行读 CSV（现在把 L/D/wheelbase 当全局常量）",
-                                    "cases/*.step 批量生成",
-                                    "manifest.json 索引"],
+                        "missing": ["把 build_from_csv 接成对话工具（脚本本身已支持逐行 8 变量）",
+                                    "对话侧回显：成功/失败数、质量、包围盒、产物路径"],
                         "message": self.model_stage()}
             if name == "run_optimization":
                 return {"ok": False, "stage": "optimize",

@@ -6,6 +6,11 @@
     - 自动跳过 .gitignore 里的东西（out/、虚拟环境、求解器大文件、密钥）
     - 提交前会显示将要提交的文件数，避免误提交
     - 没配 remote 时只做本地提交并提示怎么配
+.NOTES
+    git 会把 "LF will be replaced by CRLF" 这类提示写到 stderr；PowerShell 5.1
+    在 $ErrorActionPreference='Stop' 下会把它当成致命错误并直接中断脚本
+    （2026-12-01 实际踩到：git add 一句 warning 就让整个脚本 exit 1）。
+    所以这里改用 'Continue'，每一步显式检查 $LASTEXITCODE。
 .EXAMPLE
     tools\git_sync.ps1 -Message "采样阶段定稿：四组消融 15 次" -Tag v0.2.0
 .EXAMPLE
@@ -17,16 +22,22 @@ param(
     [switch]$NoPush
 )
 
-$ErrorActionPreference = "Stop"
+$ErrorActionPreference = "Continue"
 $repo = Split-Path -Parent $PSScriptRoot
 Set-Location $repo
 
 if (-not (Test-Path (Join-Path $repo ".git"))) {
-    Write-Error "当前目录不是 git 仓库：$repo"
+    Write-Host "当前目录不是 git 仓库：$repo" -ForegroundColor Red
+    exit 1
 }
 
 # 1) 暂存
 git add -A
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "[abort] git add 失败" -ForegroundColor Red
+    exit 1
+}
+
 $files = git diff --cached --name-only
 if (-not $files) {
     Write-Host "[skip] 没有需要提交的改动。" -ForegroundColor Yellow
@@ -38,7 +49,7 @@ $files | Select-Object -First 15 | ForEach-Object { Write-Host "   $_" }
 if ($n -gt 15) { Write-Host "   ... 其余 $($n - 15) 个" }
 
 # 2) 保护：敏感文件不准进库
-$bad = $files | Select-String -Pattern 'llm_key\.txt$|\.pem$|\.key$' 
+$bad = $files | Select-String -Pattern 'llm_key\.txt$|\.pem$|\.key$'
 if ($bad) {
     Write-Host "[abort] 检测到疑似密钥文件，已中止：$bad" -ForegroundColor Red
     Write-Host "        请把它加进 .gitignore 并 git rm --cached" -ForegroundColor Red
@@ -46,15 +57,22 @@ if ($bad) {
 }
 
 # 3) 提交
-git commit -m $Message | Out-Host
-if ($LASTEXITCODE -ne 0) { Write-Error "提交失败"; exit 1 }
+git commit -m $Message
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "[abort] 提交失败" -ForegroundColor Red
+    exit 1
+}
 $short = git rev-parse --short HEAD
 Write-Host "[commit] $short  $Message" -ForegroundColor Green
 
 # 4) 标签（大型修改才打）
 if ($Tag) {
     git tag -a $Tag -m $Message
-    if ($LASTEXITCODE -eq 0) { Write-Host "[tag] $Tag" -ForegroundColor Green }
+    if ($LASTEXITCODE -eq 0) {
+        Write-Host "[tag] $Tag" -ForegroundColor Green
+    } else {
+        Write-Host "[warn] 打标签失败（标签已存在？）" -ForegroundColor Yellow
+    }
 }
 
 # 5) 推送
@@ -71,6 +89,10 @@ if ($NoPush) {
     exit 0
 }
 $branch = git rev-parse --abbrev-ref HEAD
-git push -u origin $branch | Out-Host
-if ($Tag) { git push origin $Tag | Out-Host }
+git push -u origin $branch
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "[abort] 推送失败（网络或认证？本地提交已完成）" -ForegroundColor Red
+    exit 1
+}
+if ($Tag) { git push origin $Tag }
 Write-Host "[push] origin/$branch 完成" -ForegroundColor Green

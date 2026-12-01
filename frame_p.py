@@ -49,9 +49,12 @@ DESIGN = {
     "arm_t": (10.0, 20.0, "机臂厚度 mm（远厚于普通穿越机）"),
 }
 
-# 机臂厚度的派生规则：厚度与机身长度挂钩，落在 [10, 20] 内
+# 机臂厚度的派生规则：厚度与机身长度挂钩，落在 [3, 15] 内
+# 区间与 doe.BOUNDS / sampling/geom_guard.BOUNDS_DOC 一致（2026-11-27 修正后）：
+#   arm_t ∈ [3, 15] mm   arm_w ∈ [15, 27] mm
+# L=200→6.0，L=350→10.5；只有 L≥500 才会顶到上限 15。
 ARM_T_K = 0.03          # arm_t = ARM_T_K · L
-ARM_T_MIN, ARM_T_MAX = 10.0, 20.0
+ARM_T_MIN, ARM_T_MAX = 3.0, 15.0
 FIXED = {
     "pad_d": 28.0,          # 端部电机座直径（2207 电机 + 余量）
     "bolt_bcd": 22.63,      # 16x16 电机安装孔所在圆的直径
@@ -75,7 +78,7 @@ def make_frame_params(body: dict, wheelbase: float = 225.0,
     if not 15.0 <= arm_w <= 27.0:
         raise ValueError(f"arm_w={arm_w} 应在 [15, 27]（受电机直径限制）")
     if arm_t is None:
-        # 厚度与机身长度挂钩，再夹到 [10, 20]：L=400→12 / 500→15 / 600→18
+        # 厚度与机身长度挂钩，再夹到 [3, 15]：L=200→6 / 300→9 / 350→10.5 / 500→15
         arm_t = min(ARM_T_MAX, max(ARM_T_MIN, ARM_T_K * L))
     if not ARM_T_MIN - 1e-6 <= arm_t <= ARM_T_MAX + 1e-6:
         raise ValueError(f"机臂厚度 {arm_t} 应在 [{ARM_T_MIN}, {ARM_T_MAX}] mm")
