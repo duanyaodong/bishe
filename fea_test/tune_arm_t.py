@@ -15,7 +15,9 @@ g = 9.81
 F_m = m0 * g * k / 4.0        # 单电机拉力 N
 L_arm = wb / 2.0 - d / 2.0    # 机臂悬臂长度 mm（中心盘边缘 -> 电机轴）
 
-params = aircraft.make_params(L=L, d=d, wheelbase=wb)
+params = aircraft.make_params(L=L, D=d, wheelbase=wb,
+                              a_ratio=0.225, c_ratio=0.175, n=2.0,
+                              arm_t=12.0, arm_w=21.0)
 body, fpk = params["body"], params["frame"]
 
 print(f"单电机拉力 F = {F_m:.3f} N   机臂悬臂 L = {L_arm:.1f} mm")

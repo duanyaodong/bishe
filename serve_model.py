@@ -83,10 +83,13 @@ class Handler(BaseHTTPRequestHandler):
             self._send(400, {"ok": False, "error": f"请求体不是合法 JSON：{exc}"})
             return
 
-        missing = [k for k in ("L", "d", "wheelbase") if k not in data]
+        need = ["L", "d", "wheelbase", "a_ratio", "c_ratio", "n", "arm_t", "arm_w"]
+        missing = [k for k in need if k not in data]
         if missing:
             self._send(400, {"ok": False, "error": f"缺少参数：{', '.join(missing)}",
-                             "need": ["L", "d", "wheelbase"]})
+                             "need": need,
+                             "note": "8 个设计变量必须给全（建模层不补默认值）；"
+                                     "参数不全请先用采样补齐"})
             return
 
         out_dir = data.get("out_dir") or None
@@ -96,6 +99,9 @@ class Handler(BaseHTTPRequestHandler):
         try:
             res = make_model.generate(
                 L=data["L"], d=data["d"], wheelbase=data["wheelbase"],
+                a_ratio=float(data["a_ratio"]), c_ratio=float(data["c_ratio"]),
+                n=float(data["n"]), arm_t=float(data["arm_t"]),
+                arm_w=float(data["arm_w"]),
                 prop_d=float(data.get("prop_d", 127.0)),
                 gap=float(data.get("gap", 0.0)),
                 out_dir=out_dir,

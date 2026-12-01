@@ -126,9 +126,10 @@ def frame_mid_face(p: dict, x_mid: float) -> cq.Shape:
 
 
 # ---------------------------------------------------------------- 主流程
-def build(L=500.0, d=100.0, wheelbase=230.0, arm_w=21.0, arm_t=None,
-          out_dir: Path = OUT, **body_over):
-    bp = mb.make_params(L=L, d=d, **body_over)
+def build(L=500.0, d=100.0, wheelbase=230.0,
+          a_ratio=0.225, c_ratio=0.175, n=2.0,
+          arm_w=21.0, arm_t=12.0, out_dir: Path = OUT):
+    bp = mb.make_params(L=L, d=d, a_ratio=a_ratio, c_ratio=c_ratio, n=n)
     fp_ = fp.make_frame_params(bp, wheelbase=wheelbase, arm_w=arm_w, arm_t=arm_t)
     x_mid = 0.5 * (fp_["x_top"] + fp_["x_bottom"])
 

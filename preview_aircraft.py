@@ -50,8 +50,13 @@ def draw(ax, shapes, elev, azim, span=None, center=(0, 0, 0), tol=1.0):
     ax.set_axis_off()
 
 
-def main(L=500.0, d=100.0, wheelbase=225.0, out="out/aircraft_preview.png", **overrides):
-    params = aircraft.make_params(L, d, wheelbase, **overrides)
+def main(L=300.0, d=60.0, wheelbase=250.0,
+         a_ratio=0.225, c_ratio=0.175, n=2.0, arm_t=12.0, arm_w=20.0,
+         out="out/aircraft_preview.png"):
+    # 8 个设计变量必须显式给（建模层不再补默认值）；这里是预览脚本自带的示例点
+    params = aircraft.make_params(L=L, D=d, wheelbase=wheelbase,
+                                  a_ratio=a_ratio, c_ratio=c_ratio, n=n,
+                                  arm_t=arm_t, arm_w=arm_w)
     parts = aircraft.build_parts(params)
     shapes = [(parts["body"].val(), (0.55, 0.72, 0.9)),
               (parts["frame"].val(), (0.9, 0.75, 0.25)),

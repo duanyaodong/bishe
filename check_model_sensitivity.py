@@ -70,23 +70,42 @@ def close(a, b, tol=0.05) -> bool:
     return abs(float(a) - float(b)) <= tol
 
 
-def check_bounds() -> list:
-    """模块内区间必须与 doe.BOUNDS 一致，否则采样域里的点建不出来。"""
-    rows = []
+def check_bounds() -> tuple:
+    """建模层不应再自带区间：doe.BOUNDS 的端点必须被接受，越界一点点必须被拒绝。
+    这验证「上下限只来自采样阶段知识库」确实生效（曾经 drift 过一次：
+    frame_p 写死 10~20、mb 写死 n≤2.5，采样域里的点建不出来）。"""
+    body = mb.make_params(L=300.0, d=60.0, a_ratio=0.225, c_ratio=0.175, n=2.0)
+    body_base = dict(a_ratio=0.225, c_ratio=0.175, n=2.0)
 
-    def one(name, actual, expected, src):
-        ok = tuple(round(float(v), 6) for v in actual) == \
-             tuple(round(float(v), 6) for v in expected)
-        rows.append((name, f"{actual[0]:g}~{actual[1]:g}",
-                     f"{expected[0]:g}~{expected[1]:g}", src, ok))
-        return ok
+    def body_call(**kw):
+        return mb.make_params(L=300.0, d=60.0, **{**body_base, **kw})
 
-    ok = True
-    ok &= one("arm_t", (fp.ARM_T_MIN, fp.ARM_T_MAX), doe.BOUND["arm_t"], "frame_p")
-    ok &= one("n", mb.DESIGN["n"][:2], doe.BOUND["n"], "myring_body_p")
-    ok &= one("arm_w", (15.0, 27.0), doe.BOUND["arm_w"], "frame_p(代码内)")
-    ok &= one("a_ratio", (0.15, 0.30), doe.BOUND["a_ratio"], "myring_body_p(代码内)")
-    ok &= one("c_ratio", (0.15, 0.30), doe.BOUND["c_ratio"], "myring_body_p(代码内)")
+    def frame_call(**kw):
+        p = dict(arm_w=20.0, arm_t=12.0)
+        p.update(kw)
+        return fp.make_frame_params(body, wheelbase=250.0, **p)
+
+    targets = {"a_ratio": body_call, "c_ratio": body_call, "n": body_call,
+               "arm_w": frame_call, "arm_t": frame_call}
+
+    rows, ok = [], True
+    for name, call in targets.items():
+        lo, hi = doe.BOUND[name]
+        eps = max(1e-6, (hi - lo) * 0.001)
+        good = True
+        detail = []
+        for v, expect in ((lo, True), (hi, True), (lo - eps, False), (hi + eps, False)):
+            try:
+                call(**{name: v})
+                got = True
+            except ValueError:
+                got = False
+            if got != expect:
+                good = False
+                detail.append(f"{v:g}→{'接受' if got else '拒绝'}")
+        ok = ok and good
+        rows.append((name, f"[{lo:g}, {hi:g}]", good,
+                     "端点接受 / 越界拒绝" if not detail else "异常：" + "，".join(detail)))
     return rows, ok
 
 
@@ -189,12 +208,12 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
 
     print("=" * 78)
-    print("检查 0：模块区间 ↔ doe.BOUNDS（采样域里的点必须都能建模）")
+    print("检查 0：上下限是否只来自采样知识库（端点必须被接受，越界必须被拒绝）")
     print("=" * 78)
     brows, bok = check_bounds()
-    print(f"{'变量':<10}{'模块内':<14}{'doe.BOUNDS':<14}{'来源':<20}{'判定'}")
-    for name, a, b, src, ok in brows:
-        print(f"{name:<10}{a:<14}{b:<14}{src:<20}{'✅' if ok else '❌'}")
+    print(f"{'变量':<10}{'doe.BOUNDS':<18}{'判定':<6}细节")
+    for name, rng, ok, detail in brows:
+        print(f"{name:<10}{rng:<18}{'✅' if ok else '❌':<6}{detail}")
 
     print()
     print("=" * 78)

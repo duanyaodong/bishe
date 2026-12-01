@@ -17,13 +17,15 @@ aircraft.py —— 整机参数化建模（8 个设计变量）
 （真装配，不是两个实体互相插进去）。
 
 用法：
-    python aircraft.py                          # 默认点（L=500 D=100 轴距=230）
     python aircraft.py --L 300 --D 60 --wheelbase 250 \\
         --a-ratio 0.22 --c-ratio 0.18 --n 2.0 --arm-t 12 --arm-w 16
+        # 单例建模：8 个设计变量必须给全（不再有默认值）
     python aircraft.py --from-csv out\\x\\samples.csv --out out\\cases
         # 逐行建模：每行自带 8 个设计变量，几何随行变化
     python aircraft.py --batch 20 --out out\\batch   # 8 维 OLHS 直接批量建模
+    python aircraft.py --samples 20 --out out\\doe   # 只生成 8 维样本 CSV
 
+设计变量由采样阶段在上下限内给出（doe.BOUNDS）；本文件的单例入口不补默认值。
 输出 JSON 摘要（体积/质量/包围盒/有效性），供上层或大模型解析。
 """
 
@@ -104,6 +106,18 @@ def check_prop_clearance(wheelbase: float, d: float, prop_d: float = PROP_D,
 _OVL = 0.15         # 挖口两端留的搭接量 mm（保证布尔连成一体）
 
 
+class MissingDesignParams(ValueError):
+    """8 个设计变量没给全：建模阶段不再补默认值。"""
+
+    def __init__(self, missing):
+        self.missing = list(missing)
+        values = "、".join(self.missing)
+        super().__init__(
+            f"缺少设计参数：{values}。建模阶段不再用默认值补齐——"
+            "未指定的参数应在上下限内采样补齐（sample_from_nl.py / chat_agent 的 "
+            "run_sampling），或用 8 列齐全的 samples.csv 批量建模。")
+
+
 def make_params(L: float = None, D: float = None, wheelbase: float = None, *,
                 d: float = None,
                 a_ratio: float = None, c_ratio: float = None, n: float = None,
@@ -111,23 +125,25 @@ def make_params(L: float = None, D: float = None, wheelbase: float = None, *,
                 t: float = None, prop_d: float = None, gap: float = None) -> dict:
     """8 个设计变量 → 整机完整参数（机身 + 机架 + 桨叶间隙检查）。
 
-    没给的量用各模块默认值：L=500、D=100、wheelbase=230、
-    a_ratio=0.225、c_ratio=0.175、n=2.0、arm_w=21、arm_t=0.03·L（夹到 [3,15]）。
+    **8 个都必须显式给出**，缺哪个就抛 MissingDesignParams——建模层没有默认值。
+    未指定的参数应当由采样阶段在上下限内补齐，而不是在这里拍一个数。
+    prop_d / gap 是固定工艺量（桨径、间隙要求），不属于设计变量。
     D 允许写成 d（历史接口），两者等价。
     """
     if D is None:
         D = d
-    L = 500.0 if L is None else float(L)
-    D = 100.0 if D is None else float(D)
-    wheelbase = 230.0 if wheelbase is None else float(wheelbase)
+    missing = [k for k, v in (("L", L), ("D", D), ("wheelbase", wheelbase),
+                              ("a_ratio", a_ratio), ("c_ratio", c_ratio),
+                              ("n", n), ("arm_t", arm_t), ("arm_w", arm_w))
+               if v is None]
+    if missing:
+        raise MissingDesignParams(missing)
 
-    body_kw = {k: float(v) for k, v in
-               (("a_ratio", a_ratio), ("c_ratio", c_ratio), ("n", n), ("t", t))
-               if v is not None}
-    bp = mb.make_params(L=L, d=D, **body_kw)
-    frame_kw = {k: float(v) for k, v in
-                (("arm_w", arm_w), ("arm_t", arm_t)) if v is not None}
-    fpk = fp.make_frame_params(bp, wheelbase=wheelbase, **frame_kw)
+    L, D, wheelbase = float(L), float(D), float(wheelbase)
+    bp = mb.make_params(L=L, d=D, a_ratio=float(a_ratio), c_ratio=float(c_ratio),
+                        n=float(n), t=t)
+    fpk = fp.make_frame_params(bp, wheelbase=wheelbase,
+                               arm_w=float(arm_w), arm_t=float(arm_t))
 
     prop = check_prop_clearance(wheelbase, D,
                                 PROP_D if prop_d is None else float(prop_d),
@@ -148,7 +164,7 @@ def params_from_row(row: dict, base: dict = None) -> dict:
 
     · 只认 8 个设计变量，其余列（case / zone / plot …）忽略；
     · 缺 L / D / wheelbase 时用 base 兜底（旧 5 列 CSV 依赖这一条）；
-    · 缺的其余 5 个变量交给 make_params 自己的默认值。
+    · 缺的其余 5 个变量**不补默认值**——make_params 会报 MissingDesignParams。
     """
     base = base or {}
     kw = {}
@@ -254,15 +270,14 @@ def show_in_viewer(parts: dict, show: str = "all") -> bool:
         return False
 
 
-def export_assembly(assy: cq.Workplane, stem: str) -> list:
+def export_assembly(assy: cq.Workplane, stem: str, stl: bool = False) -> list:
+    """导出 STEP（有限元/装配用）；STL 按需导出——15 MB/例、十几秒，别在批量里默认开。"""
     os.makedirs(os.path.dirname(os.path.abspath(stem)), exist_ok=True)
-    files = []
-    for ext in ("step", "stl"):
-        path = f"{stem}.{ext}"
-        if ext == "stl":
-            cq.exporters.export(assy, path, tolerance=0.1)
-        else:
-            cq.exporters.export(assy, path)
+    files = [f"{stem}.step"]
+    cq.exporters.export(assy, files[0])
+    if stl:
+        path = f"{stem}.stl"
+        cq.exporters.export(assy, path, tolerance=0.1)
         files.append(path)
     return files
 
@@ -338,21 +353,28 @@ def build_from_csv(args) -> int:
 
     兼容两类 CSV：
       · 8 列新 CSV（doe.write_csv 的产物）：L / D / wheelbase 逐行生效；
-      · 5 列旧 CSV：缺的三列退回 --L / --D / --wheelbase，再退回同名 _meta.json。
+      · 5 列旧 CSV：缺的三列只能由 --L / --D / --wheelbase 或同名 _meta.json **显式**
+        兜底；两者都没给则该行直接失败（不再用 500/100/230 之类的默认值）。
     单个样本失败不会中断整批，失败原因写进 manifest。
     """
     rows = read_samples_csv(args.from_csv)
     meta = read_meta(args.from_csv)
     base = {
-        "L": float(_first(args.L, meta.get("L"), 500.0)),
-        "D": float(_first(args.D, meta.get("D"), meta.get("d"), 100.0)),
-        "wheelbase": float(_first(args.wheelbase, meta.get("wheelbase"), 230.0)),
+        "L": _first(args.L, meta.get("L")),
+        "D": _first(args.D, meta.get("D"), meta.get("d")),
+        "wheelbase": _first(args.wheelbase, meta.get("wheelbase")),
     }
+    base = {k: (None if v is None else float(v)) for k, v in base.items()}
 
     missing = sorted({k for r in rows for k in ("L", "D", "wheelbase") if k not in r})
     if missing:
-        print(f"[提示] CSV 缺这些列，用兜底值：{missing} → "
-              f"L={base['L']:g} D={base['D']:g} 轴距={base['wheelbase']:g}")
+        no_fallback = [k for k in missing if base.get(k) is None]
+        if no_fallback:
+            print(f"[警告] CSV 缺列 {missing}，且 {no_fallback} 没有 "
+                  "--L/--D/--wheelbase 或 _meta.json 兜底 → 这些行会失败")
+        else:
+            print(f"[提示] CSV 缺列 {missing}，用显式兜底值 "
+                  f"L={base['L']:g} D={base['D']:g} 轴距={base['wheelbase']:g}")
 
     if args.limit:
         rows = rows[:args.limit]
@@ -440,23 +462,25 @@ def build_from_csv(args) -> int:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="整机参数化建模（8 个设计变量）")
-    ap.add_argument("--L", type=float, default=None, help="机身最大长度 mm（默认 500）")
+    ap.add_argument("--L", type=float, default=None, help="机身最大长度 mm（必填）")
     ap.add_argument("--D", "--d", dest="D", type=float, default=None,
-                    help="机身最大直径 mm（默认 100）")
-    ap.add_argument("--wheelbase", type=float, default=None, help="轴距 mm（默认 230）")
+                    help="机身最大直径 mm（必填）")
+    ap.add_argument("--wheelbase", type=float, default=None, help="轴距 mm（必填）")
     ap.add_argument("--a-ratio", type=float, default=None,
-                    help="Ka = 艏部长度 / L，范围 [0.15, 0.30]（默认 0.225）")
+                    help="Ka = 艏部长度 / L，范围 [0.15, 0.30]（必填）")
     ap.add_argument("--c-ratio", type=float, default=None,
-                    help="Kc = 艉部长度 / L，范围 [0.15, 0.30]（默认 0.175）")
+                    help="Kc = 艉部长度 / L，范围 [0.15, 0.30]（必填）")
     ap.add_argument("--n", type=float, default=None,
-                    help="艏部饱和度 n，范围 [1.5, 3.0]（默认 2.0）")
+                    help="艏部饱和度 n，范围 [1.5, 3.0]（必填）")
     ap.add_argument("--arm-t", type=float, default=None,
-                    help="机臂厚度 mm，范围 [3, 15]（默认 0.03·L 再夹到该区间）")
+                    help="机臂厚度 mm，范围 [3, 15]（必填；不再按 0.03·L 派生）")
     ap.add_argument("--arm-w", type=float, default=None,
-                    help="机臂宽度 mm，范围 [15, 27]（默认 21）")
+                    help="机臂宽度 mm，范围 [15, 27]（必填）")
     ap.add_argument("--prop-d", type=float, default=PROP_D, help="桨直径 mm（5 寸 = 127）")
     ap.add_argument("--gap", type=float, default=MIN_GAP, help="桨叶间隙要求 mm")
     ap.add_argument("--out", default="", help="导出前缀，例如 out/case01")
+    ap.add_argument("--stl", action="store_true",
+                    help="单例导出时是否同时出 STL（默认只出 STEP；批量永远只出 STEP）")
     ap.add_argument("--json", action="store_true", help="只输出 JSON 摘要")
     ap.add_argument("--show", default="all", choices=["all", "body", "frame", "none"],
                     help="OCP CAD Viewer 显示内容")
@@ -524,16 +548,22 @@ def main(argv=None) -> int:
         print(f"-> {base}/manifest.json")
         return 0
 
-    params = make_params(args.L, args.D, args.wheelbase,
-                         a_ratio=args.a_ratio, c_ratio=args.c_ratio, n=args.n,
-                         arm_t=args.arm_t, arm_w=args.arm_w,
-                         prop_d=args.prop_d, gap=args.gap)
+    try:
+        params = make_params(args.L, args.D, args.wheelbase,
+                             a_ratio=args.a_ratio, c_ratio=args.c_ratio, n=args.n,
+                             arm_t=args.arm_t, arm_w=args.arm_w,
+                             prop_d=args.prop_d, gap=args.gap)
+    except MissingDesignParams as exc:
+        print(f"[缺少参数] {exc}")
+        print("示例：python aircraft.py --L 300 --D 60 --wheelbase 250 "
+              "--a-ratio 0.24 --c-ratio 0.18 --n 2.0 --arm-t 12 --arm-w 20")
+        return 2
     parts = build_parts(params)
     assy = build_assembly(params, parts)
     info = summary(params, parts, assy)
 
     if args.out:
-        info["files"] = export_assembly(assy, args.out)
+        info["files"] = export_assembly(assy, args.out, stl=args.stl)
     if args.json:
         print(json.dumps(info, ensure_ascii=False))
     else:

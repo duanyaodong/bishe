@@ -66,10 +66,10 @@ TOOLS = [
         "parameters": {"type": "object", "properties": {}}}},
     {"type": "function", "function": {
         "name": "build_model",
-        "description": "按一组参数生成**单个** CAD 模型（STEP，可选 STL），并返回质量、包围盒、"
-                       "体积和 13 条几何约束判定。单个约 3~6 秒。"
-                       "用户给了具体参数并说『建个模型 / 画出来 / 生成 CAD』时用它；"
-                       "参数只传用户提到的，没提的由程序用默认值补齐。",
+        "description": "按参数生成 CAD 模型。**不补默认值**：8 个参数给全 → 建单个模型；"
+                       "只给一部分 → 这些当定值，其余参数在上下限内**采样补齐**后再建模"
+                       "（默认建 5 个样本的模型）。单个约 3~6 秒。"
+                       "用户给了参数并说『建个模型 / 画出来 / 生成 CAD』时用它。",
         "parameters": {"type": "object", "properties": {
             "L": {"type": "number", "description": "机身长度 mm"},
             "D": {"type": "number", "description": "机身直径 mm"},
@@ -79,6 +79,8 @@ TOOLS = [
             "n": {"type": "number", "description": "艏部形状指数 n"},
             "arm_t": {"type": "number", "description": "机臂厚度 mm"},
             "arm_w": {"type": "number", "description": "机臂宽度 mm"},
+            "n_models": {"type": "integer", "minimum": 1, "maximum": 20,
+                         "description": "参数不全时采样补齐并建几个模型（默认 5）"},
             "export_stl": {"type": "boolean", "description": "是否同时导出 STL（默认 false，只出 STEP）"}},
             "required": []}}},
     {"type": "function", "function": {
@@ -115,17 +117,19 @@ AGENT_GUIDE = """你是穿越机设计流程的**调度智能体**。你可以�
 3. 用户要采样/给参数要求出样本 → 调 run_sampling（new 参数会自动与已记录参数合并；
    用户说"清空/重新开始"时，先把 fixed/ranges 都传空并在回答里说明已重置）。
 4. 用户问"上一批结果/采了多少" → 调 get_last_result。
-5. 用户给了参数并说"建模/画个模型/CAD/生成模型" → 调 build_model，只传他说的参数
-   （没说的别编，程序会用默认值补齐）。
-6. 用户说"把样本建出来/批量建模/建 N 个" → 调 start_modeling（不传 csv 就用上一批采样）。
+5. 用户给了**部分**参数并说"建模/画个模型/CAD/生成模型" → 调 build_model。
+   他给的参数是**定值**，其余参数由程序在上下限内**采样补齐**（不是默认值），
+   默认建 5 个样本的模型；回答要点明"哪几个是定值、哪几个是采样补齐的"。
+6. 用户把 8 个参数都给全了 → 同样调 build_model，这次只建单个模型。
+7. 用户说"把样本建出来/批量建模/建 N 个" → 调 start_modeling（不传 csv 就用上一批采样）。
    建模慢（单个 3~6 秒）：用户没说数量就只建 5 个，并告诉他"默认先建前 5 个，要全量再说一声"。
-7. 用户问"模型建好了吗/上次建了多少" → 调 get_last_model。
-8. 用户说优化 → 调 run_optimization，把返回的说明转述给他。
-9. 工具返回的数字就是唯一事实，**不要修改或编造**；工具失败时如实说明原因
-   （建模常见失败：轴距不够导致桨叶相撞、参数越界）。
-10. 产物路径（files / out_dir / csv）要**原样引用**，不要自己改写或截断目录。
-11. 上面的采样规则只约束 run_sampling 的取值；建模/优化按本说明做。
-12. 回答用中文，简短（3~6 行），必要时列要点。
+8. 用户问"模型建好了吗/上次建了多少" → 调 get_last_model。
+9. 用户说优化 → 调 run_optimization，把返回的说明转述给他。
+10. 工具返回的数字就是唯一事实，**不要修改或编造**；工具失败时如实说明原因
+    （建模常见失败：轴距不够导致桨叶相撞、参数越界、采样没有可行解）。
+11. 产物路径（files / out_dir / csv）要**原样引用**，不要自己改写或截断目录。
+12. 上面的采样规则只约束 run_sampling 的取值；建模/优化按本说明做。
+13. 回答用中文，简短（3~6 行），必要时列要点。
 """
 
 HELP = """可用参数（8 个，全部可选，给几个都行）：
@@ -138,9 +142,10 @@ HELP = """可用参数（8 个，全部可选，给几个都行）：
   「轴距 250，臂厚 6，臂宽不超过 20，采 150 个」
   「把轴距改成 260，再跑一次」
   ── 建模（CAD）──
-  「L=300，D=60，轴距 250，臂厚 12，建个模型」   → 出单个 STEP + 质量/包围盒/约束判定
-  「把上一批样本建 5 个」                          → 批量建模（每行用自己的几何）
-  「刚才那个模型建好了吗」                        → 查上次建模结果
+  「L=300，D=60，建个模型」      → 这 2 个当定值，其余在上下限内采样补齐，建 5 个
+  「8 个参数全给，建一个」        → 参数齐了就只建单个模型
+  「把上一批样本建 5 个」         → 批量建模（每行用自己的几何）
+  「刚才那个模型建好了吗」        → 查上次建模结果
   ── 优化 ──
   「做多目标优化」
 
@@ -153,7 +158,7 @@ SYSTEM = """你是穿越机设计流程的调度助手。用户用自然语言�
 可用动作（action）：
 - "reply"     只是聊天/问答/解释，不跑流程
 - "sample"    要做采样（用户给了参数，或说"开始采样/再跑一次/采 N 个"）
-- "model"     要做建模（CAD/几何）：给了参数就是建**单个**模型；说"建 N 个/批量"就批量
+- "model"     要做建模（CAD/几何）：8 个参数给全→单个模型；只给一部分→其余采样补齐后建模
 - "optimize"  要做多目标优化
 
 8 个设计变量（只能用这些键名，数值型）：
@@ -166,7 +171,8 @@ SYSTEM = """你是穿越机设计流程的调度助手。用户用自然语言�
 2. 用户说"改成/换成 X" → 用新值覆盖同名的旧值；其余旧参数保留。
 3. 用户说"清空/重新开始/重置" → "reset": true。
 4. 用户没明确要几个样本 → "n_samples": null（程序默认 150）。
-5. 用户要批量建模并说了个数 → "n_models": N；只说"建个模型" → "n_models": null（单模型）。
+5. 用户要批量建模并说了个数 → "n_models": N；只说"建个模型" → "n_models": null
+   （参数不全时程序默认采 5 个；参数全给时只建 1 个）。
 6. 用户问"能给哪些参数"这类问题 → action="reply"，并在 "text" 里回答（可只写一句，程序会附参数表）。
 7. "text" 永远填：给用户看的自然语言摘要（一句）。
 8. 不要自己算约束、不要编造结果——那是程序的活。
@@ -324,12 +330,20 @@ class Agent:
             return {"verdict": "UNKNOWN", "error": f"{type(e).__name__}: {e}"}
 
     def build_one(self, params: Dict, export_stl: bool = False) -> Dict:
-        """按一组参数建**单个**模型，返回结构化结果（数字都由程序算）。"""
+        """按 8 个参数建**单个**模型，返回结构化结果（数字都由程序算）。
+
+        参数必须给全——建模层不补默认值；缺的参数应先由采样补齐。
+        """
         import aircraft
         import cadquery as cq
         kw = {k: float(v) for k, v in params.items()
               if k in aircraft.DESIGN_VARS
               and isinstance(v, (int, float)) and not isinstance(v, bool)}
+        missing = [k for k in aircraft.DESIGN_VARS if k not in kw]
+        if missing:
+            return {"ok": False, "missing": missing,
+                    "error": f"缺少设计参数 {'、'.join(missing)}：建模层不补默认值，"
+                             "应在上下限内采样补齐"}
         try:
             p = aircraft.make_params(**kw)
             parts = aircraft.build_parts(p)
@@ -431,23 +445,109 @@ class Agent:
         lines.append(f"   产物：{r['out_dir']}/（每例 STEP + params.json，索引 manifest.json）")
         return "\n".join(lines)
 
+    def _fill_samples(self, fixed: Dict, n: int, seed: int = 1) -> tuple:
+        """在上下限内 LHS 撒点 + 13 条约束过滤，补齐没给的参数。
+
+        固定维直接取定值；自由维在 doe.BOUNDS（采样阶段知识库）内分层采样，
+        用 geom_guard 过滤。返回 (rows, judged)。不依赖 LLM、不补默认值。
+        """
+        import doe
+        import geom_guard as gg
+        free = [k for k in NAMES if k not in fixed]
+        if not free:
+            return [dict(fixed)], 0
+        rows, judged = [], 0
+        batch = max(12, n * 4)
+        for t in range(30):
+            X, _q = doe.olhs(batch, seed=seed + t)
+            for u in X:
+                row = dict(fixed)
+                for (name, lo, hi), v in zip(doe.BOUNDS, u):
+                    if name in free:
+                        row[name] = round(lo + (hi - lo) * v, 6)
+                judged += 1
+                if gg.judge(dict(row))["verdict"] == "PASS":
+                    rows.append(row)
+                    if len(rows) >= n:
+                        return rows, judged
+        return rows, judged
+
+    def sample_then_build(self, fixed: Dict, n_models: int = 5) -> Dict:
+        """参数不全时的正路：给定值当定值，其余在上下限内**采样**补齐，再逐行建模。
+
+        不做任何默认值填补——没给的参数只有采样一个来源。
+        """
+        import aircraft
+        import doe
+        fixed = {k: float(v) for k, v in fixed.items()
+                 if k in BOUND and isinstance(v, (int, float)) and not isinstance(v, bool)}
+        missing = [k for k in NAMES if k not in fixed]
+        n_models = max(1, min(20, int(n_models or 5)))
+        rows, judged = self._fill_samples(fixed, n_models, seed=1)
+        if not rows:
+            return {"ok": False, "mode": "sampled", "fixed": fixed,
+                    "missing": missing, "judged": judged,
+                    "error": f"上下限内试了 {judged} 个候选点，没有满足 13 条约束的样本"}
+        sample_dir = os.path.join(self.out_root, "sample")
+        os.makedirs(sample_dir, exist_ok=True)
+        csv = os.path.join(sample_dir, "fill_" + time.strftime("%Y%m%d-%H%M%S") + ".csv")
+        doe.write_csv(aircraft._rows_from_samples(rows), csv)
+        res = self.start_modeling(csv, n_models)
+        out = {"ok": bool(res.get("ok")), "mode": "sampled", "fixed": fixed,
+               "sampled": missing, "n_models": n_models,
+               "sampling": {"delivered": len(rows), "judged": judged,
+                            "efficiency": round(100.0 * len(rows) / max(1, judged), 1),
+                            "csv": self._rel(csv)},
+               **{k: res.get(k) for k in ("n_ok", "n_fail", "mass_range_g",
+                                          "bbox_L_range_mm", "out_dir",
+                                          "elapsed_s", "errors", "manifest")}}
+        if not res.get("ok"):
+            out["error"] = res.get("error")
+        self.last_model = {"kind": "sampled", **out}
+        return out
+
+    def fmt_sampled(self, r: Dict) -> str:
+        if not r.get("ok"):
+            return (f"❌ 没建成：定值 {r.get('fixed')}，还需要在上下限内补齐 "
+                    f"{r.get('missing')}；采样没给出可行样本"
+                    f"（{r.get('error') or r.get('reason') or '未知原因'}）。\n"
+                    "   可以放宽某个定值，或先单独说『采 20 个』看行不行。")
+        s = r.get("sampling") or {}
+        rg = r.get("mass_range_g") or [0, 0]
+        return "\n".join([
+            f"✅ 你给的 {list(r['fixed'])} 当定值；其余 {len(r['sampled'])} 个参数"
+            f"在上下限内采样补齐（{'、'.join(r['sampled'])}）",
+            f"   采样：交付 {s.get('delivered')} 个（判定 {s.get('judged')}，"
+            f"合格率 {s.get('efficiency')}%），全部满足 13 条约束",
+            f"   建模：成功 {r['n_ok']}，失败 {r['n_fail']}，用时 {r['elapsed_s']} s；"
+            f"质量 {rg[0]:g}~{rg[1]:g} g",
+            f"   产物：{r['out_dir']}/（每例 STEP + params.json；样本 {s.get('csv')}）",
+            "   下一步：这批样本可接着做批量有限元 → 代理模型 → 多目标优化"
+            "（定值维固定，最优解只动被采样那几维）。",
+        ])
+
     def _turn_model(self, plan: Dict) -> str:
-        """JSON 协议模式下的建模动作：有数量→批量；有定值→单模型。"""
+        """JSON 协议模式：参数全→单模型；不全→采样补齐；有 n_models→批量。"""
         n_models = plan.get("n_models")
+        fixed = dict(self.state["fixed"])
+        missing = [k for k in NAMES if k not in fixed]
+        if missing and fixed:
+            return self.fmt_sampled(self.sample_then_build(fixed, int(n_models or 5)))
+        if not fixed and self.state["ranges"]:
+            return ("❌ 区间没法确定一组定值；把要固定的几个值说成定值"
+                    "（例如「L=300，D=60，建个模型」），其余我会在上下限内采样。")
+        if not fixed:
+            return ("要建模的话，先给我至少一个参数（例如「L=300，D=60，建个模型」）——"
+                    "这几个当定值，其余参数由程序在上下限内采样补齐。")
         if n_models:
             return self.fmt_batch(self.start_modeling(limit=int(n_models)))
-        if self.state["fixed"]:
-            return self.fmt_model(self.build_one(dict(self.state["fixed"])))
-        if self.state["ranges"]:
-            return ("❌ 区间没法确定一个具体模型；把要建的那组值给成定值"
-                    "（例如「L=300，D=60，arm_w=18，建个模型」）。")
-        return ("要建模的话，给我一组参数（例如「L=300，D=60，轴距 250，臂厚 12，建个模型」），"
-                "或者说「把上一批样本建 5 个」批量建。")
+        return self.fmt_model(self.build_one(fixed))
 
     def optimize_stage(self) -> str:
         return ("🎯 多目标优化阶段还没有接入这条对话链路。\n"
-                "   前置：需要建模+批量有限元产出的 mass/u/σ 三列。\n"
-                "   接口已约定：输入 fea_results.csv → 代理模型(Kriging) → NSGA-II → pareto.csv。")
+                "   前置：批量有限元产出的 mass/u/σ（fea_results.csv）。\n"
+                "   设计：你给的定值维固定（搜索边界=[v,v]），只优化被采样补齐的那几维；\n"
+                "   接口：fea_results.csv → Kriging 代理模型 → NSGA-II → pareto.csv。")
 
     def reply(self, head: str, raw: str = "") -> str:
         blob = (head or "") + " " + (raw or "")
@@ -494,8 +594,12 @@ class Agent:
                 got = {k: args[k] for k in aircraft.DESIGN_VARS
                        if isinstance(args.get(k), (int, float))
                        and not isinstance(args.get(k), bool)}
-                merged = self._combined(got, None)
-                return self.build_one(merged["fixed"], bool(args.get("export_stl")))
+                merged = self._combined(got, None)["fixed"]
+                missing = [k for k in aircraft.DESIGN_VARS if k not in merged]
+                if missing:      # 参数不全：走采样补齐，绝不补默认值
+                    return self.sample_then_build(merged,
+                                                  int(args.get("n_models") or 5))
+                return self.build_one(merged, bool(args.get("export_stl")))
             if name == "start_modeling":
                 return self.start_modeling(args.get("csv"),
                                            int(args.get("limit") or 5))
@@ -503,8 +607,9 @@ class Agent:
                 lm = self.last_model
                 if not lm:
                     return {"ok": False, "error": "还没有建模过"}
-                keys = ("kind", "design", "mass_g", "bbox_mm", "constraints",
-                        "n_ok", "n_fail", "mass_range_g", "bbox_L_range_mm",
+                keys = ("kind", "mode", "fixed", "sampled", "design", "mass_g",
+                        "bbox_mm", "constraints", "n_ok", "n_fail",
+                        "mass_range_g", "bbox_L_range_mm", "sampling",
                         "out_dir", "files", "elapsed_s", "csv")
                 return {"ok": True, **{k: lm.get(k) for k in keys
                                        if lm.get(k) is not None}}

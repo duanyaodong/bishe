@@ -282,7 +282,7 @@ $env:LLM_API_KEY = (Get-Content rag\llm_key.txt -Raw).Trim()
 |---|---|
 | `reply` | 直接回显；若问「有哪些参数」则附参数表 |
 | `sample` | 合并参数 → `sample_from_nl.run(pipeline="main")`（收缩域+三区配额）→ 回显交付数 / 池内合格率 / margin / 分区 / CSV |
-| `model` | 有定值 → 建**单个**模型（STEP，回显质量/包围盒/13 条约束判定）；`n_models=N` → 用上一批样本批量建 N 个 |
+| `model` | 8 个参数给全 → 建**单个**模型；只给一部分 → 这几个当定值，其余在上下限内**采样补齐**后建模（默认 5 个），不补默认值 |
 | `optimize` | 报「未接入」+ 前置条件（需要有限元产出的 mass/u/σ） |
 
 **状态记忆**：参数跨轮累积（「把轴距改成 260，再跑一次」可直接接上）；说「清空/重新开始」或 `/reset` 重置。
@@ -309,15 +309,27 @@ $env:LLM_API_KEY = (Get-Content rag\llm_key.txt -Raw).Trim()
 | `run_sampling` | 采 n 个样本 | `sample_from_nl.run`（含自检 → 可行域探测 → 采样） |
 | `get_parameter_spec` | 列出可输入参数 | 变量表 |
 | `get_last_result` | 查上一批采样结果 | 内存里的 `last` |
-| `build_model` | **建单个模型**：8 个参数任给几个，缺的补默认值，出 STEP + 质量/包围盒/13 条约束判定 | `aircraft.make_params → build_parts → summary → export_assembly`，约束用 `geom_guard.judge` |
+| `build_model` | **建模**：8 个参数给全 → 单个模型；只给一部分 → 定值固定、其余在上下限内采样补齐后逐行建模（默认 5 个） | `aircraft.make_params/build_parts/summary` + `geom_guard.judge`；不全时走 `_fill_samples`（LHS + 约束过滤） |
 | `start_modeling` | **批量建模**：逐行读 samples.csv，每行用自己的 L/D/wheelbase | `aircraft.build_from_csv`（默认只建前 5 个，上限 50） |
 | `get_last_model` | 查上次建模结果（成功/失败数、质量范围、产物目录） | 内存里的 `last_model` |
 | `run_optimization` | 优化阶段状态 | 返回 `missing` 清单（未接入） |
 
 **建模工具的两条约定**（避免对话里等太久 / 说错路径）：
 
-1. **单模型 ~3~6 s，批量每个 ~4 s**：所以 `start_modeling` 默认只建 5 个，用户明确说「全量/都建」才放大 `limit`（上限 50）。
+1. **单模型 ~3~6 s，批量每个 ~1~4 s**：所以 `start_modeling` 默认只建 5 个，用户明确说「全量/都建」才放大 `limit`（上限 50）。
 2. 工具返回的 `files` / `out_dir` / `csv` 必须原样转述，不要自己改写或截断目录（AGENT_GUIDE 里已写成硬规则）。
+
+**为什么不再「补默认值」**（2026-12-01 重构）：
+
+- 建模层（`aircraft.make_params` / `frame_p` / `myring_body_p`）**没有任何默认值**：
+  8 个设计变量必须显式给出，缺哪个就抛 `MissingDesignParams`。
+- 上下限也**只有一个来源**：采样阶段的 `doe.BOUNDS`（= 第一知识库宽边界）。
+  建模模块不再自带区间——曾经自带 `arm_t∈[10,20]`、`n≤2.5`，和采样边界 drift 过，
+  导致采样域里的样本建不出来。
+- 用户只给几个参数时，这几个当**定值**，其余由 `_fill_samples` 在 `doe.BOUNDS` 内
+  做 LHS 撒点、用 `geom_guard` 过滤 13 条约束，凑够 n 个可行样本后逐行建模。
+- 这样后续「批量有限元 → 代理模型 → 多目标优化」里，定值维可以固定成零宽边界，
+  最优解只落在被采样的那几维上——这正是采样的意义。
 
 **一轮的循环**（`chat_agent.turn_agent`）：
 

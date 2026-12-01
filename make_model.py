@@ -32,9 +32,14 @@ DESKTOP = os.path.join(os.path.expanduser("~"), "Desktop")
 DEFAULT_ROOT = os.path.join(DESKTOP, "穿越机模型")
 
 INPUT_DOC = {
-    "L": "机身最大长度 mm，例如 500",
-    "d": "机身最大直径 mm，例如 100",
-    "wheelbase": "轴距（对角电机中心距）mm，例如 230；5 寸桨 + φ100 机身时最小 227",
+    "L": "机身最大长度 mm",
+    "d": "机身最大直径 mm",
+    "wheelbase": "轴距（对角电机中心距）mm；5 寸桨 + φ100 机身时最小 227",
+    "a_ratio": "Ka = 前段长度 / L，范围 [0.15, 0.30]",
+    "c_ratio": "Kc = 尾段长度 / L，范围 [0.15, 0.30]",
+    "n": "艏部形状指数 n，范围 [1.5, 3.0]",
+    "arm_t": "机臂厚度 mm，范围 [3, 15]",
+    "arm_w": "机臂宽度 mm，范围 [15, 27]",
     "prop_d": "桨直径 mm，默认 127（5 寸）",
 }
 
@@ -100,12 +105,7 @@ def generate(L: float, d: float, wheelbase: float, prop_d: float = 127.0,
     if note:
         print(f"[提示] 目标目录不可写（{note}），已改存到 {out_dir}")
     stem = os.path.join(out_dir, name)
-    files = aircraft.export_assembly(assy, stem)
-    if not export_stl:
-        files = [f for f in files if not f.endswith(".stl")]
-        for f in os.listdir(out_dir):
-            if f.endswith(".stl"):
-                os.remove(os.path.join(out_dir, f))
+    files = aircraft.export_assembly(assy, stem, stl=export_stl)
 
     return {
         "ok": True,

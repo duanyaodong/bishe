@@ -20,7 +20,8 @@ fig, axes = plt.subplots(1, 2, figsize=(12, 4.2), dpi=150)
 
 for c_ratio, ls in ((0.175, "-"), (0.30, "--")):
     for mode, color in (("myring", "#1f77b4"), ("cone", "#d62728")):
-        p = mb.make_params(L=L, d=d, c_ratio=c_ratio, theta_deg=15.0, tail_mode=mode)
+        p = mb.make_params(L=L, d=d, a_ratio=0.225, c_ratio=c_ratio, n=2.0,
+                           theta_deg=15.0, tail_mode=mode)
         xs = np.linspace(p["a"] + p["b"], L, 300)
         rs = np.array([mb.radius(p, x) for x in xs])
         label = f"{'Myring' if mode=='myring' else '直锥'}  Kc={c_ratio:g}（θ={p['theta_deg']:.1f}°）"
@@ -51,7 +52,8 @@ print(f"\n{'构型':<26}{'机身体积':>12}{'机身质量':>10}{'尾角':>8}{'�
 print("-" * 72)
 for c_ratio in (0.175, 0.30):
     for mode in ("myring", "cone"):
-        p = mb.make_params(L=L, d=d, c_ratio=c_ratio, theta_deg=15.0, tail_mode=mode)
+        p = mb.make_params(L=L, d=d, a_ratio=0.225, c_ratio=c_ratio, n=2.0,
+                           theta_deg=15.0, tail_mode=mode)
         body = mb.build_body(p)
         info = mb.summary(p, body)
         rep = mb.tail_slope_report(p)

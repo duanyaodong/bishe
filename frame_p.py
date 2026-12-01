@@ -7,8 +7,8 @@ frame_p.py —— 参数化机架（中心圆盘 + 四机臂 + 端部电机座�
   · 中心圆盘：直径 = 机身最大直径 d —— 装配时它**顶替**机身那一段筒壁
     （机身先挖口），不是强行嵌入。
   · 装配位置：等直段/艉段交接面（x=a+b）往艏方向 0.2·b。
-  · 机臂宽度 w：上限 < 电机直径，文档给 15~27 mm（电机 2207）
-  · 机臂厚度 t_arm：∈ [0.2d, 0.3d]
+  · 机臂宽度 w / 机臂厚度 t_arm：**上下限只来自采样阶段知识库**
+    （doe.BOUNDS：arm_w ∈ [15,27]、arm_t ∈ [3,15]），本文件不再自带区间或派生规则。
   · 端部圆形结构（电机座）：φ28（按 2207 电机 + 安全余量）
 
 【2026-11-21 变更】
@@ -43,18 +43,16 @@ MOTOR_MASS_G = 35.9     # g，实称质量（单个）
 # 按"体积 = 圆柱"反算等效密度，保证质量与实称一致
 MOTOR_RHO = MOTOR_MASS_G / (math.pi * (MOTOR_D / 2.0) ** 2 * MOTOR_H)   # g/mm^3
 
-# 设计变量（供 LHS 采样）
-DESIGN = {
-    "arm_w": (15.0, 27.0, "机臂宽度 mm（上限受 2207 电机 φ27.5 限制）"),
-    "arm_t": (10.0, 20.0, "机臂厚度 mm（远厚于普通穿越机）"),
-}
+# 设计变量上下限**不在本文件维护**：唯一来源是采样阶段知识库 doe.BOUNDS
+# （= 第一知识库宽边界，arm_t ∈ [3,15]、arm_w ∈ [15,27]，2026-11-27 修正）。
+# 建模层只做「值是否落在采样边界内」的校验，不再按 0.03·L 派生默认臂厚。
+def bound(name: str):
+    """设计变量上下限：唯一来源是采样阶段的 doe.BOUNDS。"""
+    import doe                      # 延迟导入，避免模块级循环依赖
+    return doe.BOUND[name]
 
-# 机臂厚度的派生规则：厚度与机身长度挂钩，落在 [3, 15] 内
-# 区间与 doe.BOUNDS / sampling/geom_guard.BOUNDS_DOC 一致（2026-11-27 修正后）：
-#   arm_t ∈ [3, 15] mm   arm_w ∈ [15, 27] mm
-# L=200→6.0，L=350→10.5；只有 L≥500 才会顶到上限 15。
-ARM_T_K = 0.03          # arm_t = ARM_T_K · L
-ARM_T_MIN, ARM_T_MAX = 3.0, 15.0
+
+# 结构常数（不是设计变量、也不参与采样）：电机座、螺栓孔、过渡圆弧等
 FIXED = {
     "pad_d": 28.0,          # 端部电机座直径（2207 电机 + 余量）
     "bolt_bcd": 22.63,      # 16x16 电机安装孔所在圆的直径
@@ -68,20 +66,22 @@ FIXED = {
 }
 
 
-def make_frame_params(body: dict, wheelbase: float = 225.0,
-                      arm_w: float = 21.0, arm_t: float = None,
+def make_frame_params(body: dict, wheelbase: float, arm_w: float, arm_t: float,
                       **overrides) -> dict:
-    """机身参数 + 轴距 → 机架完整参数字典。"""
+    """机身参数 + 轴距 + 臂宽/臂厚 → 机架完整参数字典。
+
+    arm_w / arm_t / wheelbase 必须显式给出：建模层不补默认值，也不做
+    「arm_t = 0.03·L」这类派生——未指定的参数应由采样阶段在上下限内补齐。
+    """
     d = body["d"]
     t = body["t"]
-    L = body.get("L", 500.0)
-    if not 15.0 <= arm_w <= 27.0:
-        raise ValueError(f"arm_w={arm_w} 应在 [15, 27]（受电机直径限制）")
-    if arm_t is None:
-        # 厚度与机身长度挂钩，再夹到 [3, 15]：L=200→6 / 300→9 / 350→10.5 / 500→15
-        arm_t = min(ARM_T_MAX, max(ARM_T_MIN, ARM_T_K * L))
-    if not ARM_T_MIN - 1e-6 <= arm_t <= ARM_T_MAX + 1e-6:
-        raise ValueError(f"机臂厚度 {arm_t} 应在 [{ARM_T_MIN}, {ARM_T_MAX}] mm")
+    for k, v in (("wheelbase", wheelbase), ("arm_w", arm_w), ("arm_t", arm_t)):
+        if v is None:
+            raise ValueError(f"{k} 必须显式给出（建模阶段不补默认值）")
+    for k, v in (("arm_w", arm_w), ("arm_t", arm_t)):
+        lo, hi = bound(k)
+        if not lo <= float(v) <= hi:
+            raise ValueError(f"{k}={v} 超出采样知识库边界 [{lo}, {hi}]")
 
     p = dict(
         wheelbase=float(wheelbase),
@@ -280,6 +280,7 @@ if __name__ == "__main__":
 
     import myring_body_p as mb
 
-    bp = mb.make_params()
-    fp = make_frame_params(bp)
+    # 自测只能用显式值（建模层不再补默认值）
+    bp = mb.make_params(L=300.0, d=60.0, a_ratio=0.225, c_ratio=0.175, n=2.0)
+    fp = make_frame_params(bp, wheelbase=250.0, arm_w=20.0, arm_t=12.0)
     print(json.dumps(summary(fp, build_frame(fp)), ensure_ascii=False, indent=2))

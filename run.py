@@ -23,7 +23,7 @@ C_RATIO = 0.175      # Kc = 艉部长度 / L，范围 0.15~0.30
 N = 2.0              # 艏部饱和度（越大越钝），范围 1.5~3.0
 # 艉锥角不再是输入量：艉部为直锥，θ_cone = arctan(d/(2c)) 由几何唯一决定（派生量）
 ARM_W = 21.0         # 机臂宽度 mm，范围 15~27
-ARM_T = None         # 机臂厚度 mm，范围 3~15；None = 按 0.03·L 自动派生
+ARM_T = 12.0         # 机臂厚度 mm，范围 3~15（必须显式给：建模层不再派生默认值）
 # ============================================================================
 
 SHOW = True          # True = 在 OCP CAD Viewer 里预览
@@ -77,7 +77,7 @@ def main() -> int:
     print("=" * 64)
 
     if EXPORT:
-        files = aircraft.export_assembly(assy, EXPORT_STEM)
+        files = aircraft.export_assembly(assy, EXPORT_STEM, stl=True)
         print("-> " + "  ".join(files))
 
     if SHOW:

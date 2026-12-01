@@ -9,11 +9,15 @@ myring_body_p.py —— 参数化机身（Myring 艏部 + 直锥艉部）
 
 参数按文档《毕设-第一步》取值，长度用无量纲系数 Ka、Kc：
 
-    Ka = a/L ∈ [0.15, 0.30]   默认 0.225   （艏部长度系数）
-    Kc = c/L ∈ [0.15, 0.30]   默认 0.175   （艉部长度系数）
+    Ka = a/L ∈ [0.15, 0.30]   （艏部长度系数）
+    Kc = c/L ∈ [0.15, 0.30]   （艉部长度系数）
     b  = L(1 - Ka - Kc)                        （等式约束，显式算出）
-    n  ∈ [1.5, 3.0]           默认 2.0     （艏部饱和度：n 越大越钝、越小越尖）
+    n  ∈ [1.5, 3.0]           （艏部饱和度：n 越大越钝、越小越尖）
     t  = 2.0 mm 定值                         （壁厚固定，不随 L、d 变化）
+
+【2026-12-01 变更】上下限不再算在本文件：唯一来源是采样阶段知识库
+doe.BOUNDS（= 第一知识库宽边界）。本文件只校验「值落在边界内」；
+设计变量必须显式给出，不提供默认值（缺的参数交给采样补齐）。
 
 【2026-11-22 变更】艉部改为**直锥**，并取消"艉部饱和度 θ"这个设计变量：
     艉部母线  r(w) = R·(1 - w/c)（直线，斜率恒定）
@@ -28,33 +32,36 @@ import math
 
 import cadquery as cq
 
-# ================= 输入与默认值 =================
+# ================= 输入与上下限 =================
 INPUTS = ("L", "d")                 # 两个主输入
-DESIGN = {                          # 设计变量及上下限（供 LHS 采样）
-    "a_ratio": (0.15, 0.30, "Ka = 艏部长度 / L"),
-    "c_ratio": (0.15, 0.30, "Kc = 艉部长度 / L"),
-    # 区间与 doe.BOUNDS / sampling/geom_guard.BOUNDS_DOC 一致：n ∈ [1.5, 3.0]
-    "n": (1.50, 3.00, "艏部饱和度（越大越钝）"),
-}
+# 设计变量上下限**不在这里维护**：唯一来源是采样阶段知识库
+#   doe.BOUNDS（第一知识库 / 宽边界）  ←→  sampling/geom_guard.BOUNDS_DOC
+# 建模层只做「取值是否落在采样边界内」的校验，不再自带一套推荐区间。
+def bound(name: str):
+    """设计变量上下限：唯一来源是采样阶段的 doe.BOUNDS。"""
+    import doe                      # 延迟导入，避免模块级循环依赖
+    return doe.BOUND[name]
 
 
-def make_params(L: float = 500.0, d: float = 100.0,
-                a_ratio: float = 0.225, c_ratio: float = 0.175,
-                n: float = 2.0, t: float = None, **overrides) -> dict:
-    """两个输入（L、d）→ 完整机身参数字典。
+def make_params(L: float, d: float, a_ratio: float, c_ratio: float, n: float,
+                t: float = None, **overrides) -> dict:
+    """L、d + 3 个设计变量 → 完整机身参数字典。
 
+    设计变量（a_ratio / c_ratio / n）**必须显式给出**：建模层不提供默认值，
+    未指定的参数应当由采样阶段在上下限内补齐（见 doe.BOUNDS）。
     艉部为直锥：θ_cone = arctan(d/(2c)) 由几何决定，作为派生量写入
     p["theta_cone_deg"]，不是设计变量。
     """
+    if L is None or d is None:
+        raise ValueError("L、d 必须显式给出")
     if L <= 0 or d <= 0:
         raise ValueError("L、d 必须为正")
-    for k, v in (("a_ratio", a_ratio), ("c_ratio", c_ratio)):
-        lo, hi = DESIGN[k][0], DESIGN[k][1]
-        if not lo <= v <= hi:
-            raise ValueError(f"{k}={v} 超出 [{lo}, {hi}]")
-    lo, hi = DESIGN["n"][0], DESIGN["n"][1]
-    if not lo <= n <= hi:
-        raise ValueError(f"n={n} 超出 [{lo}, {hi}]")
+    for k, v in (("a_ratio", a_ratio), ("c_ratio", c_ratio), ("n", n)):
+        if v is None:
+            raise ValueError(f"{k} 必须显式给出（建模阶段不补默认值）")
+        lo, hi = bound(k)
+        if not lo <= float(v) <= hi:
+            raise ValueError(f"{k}={v} 超出采样知识库边界 [{lo}, {hi}]")
 
     p = dict(L=float(L), d=float(d), n=float(n),
              a_ratio=float(a_ratio), c_ratio=float(c_ratio))
@@ -204,6 +211,7 @@ def summary(p: dict, body: cq.Workplane = None) -> dict:
 
 if __name__ == "__main__":
     import json
-    p = make_params()
+    # 自测只能用显式值（采样阶段知识库的中位点）
+    p = make_params(L=300.0, d=60.0, a_ratio=0.225, c_ratio=0.175, n=2.0)
     b = build_body(p)
     print(json.dumps(summary(p, b), ensure_ascii=False, indent=2))
