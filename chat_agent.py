@@ -86,8 +86,8 @@ TOOLS = [
                        "用户明确说『全量/都建』时才传更大的 limit。不传 csv 就用上一轮采样的样本。",
         "parameters": {"type": "object", "properties": {
             "csv": {"type": "string", "description": "samples.csv 路径（可省，默认上一轮采样结果）"},
-            "limit": {"type": "integer", "minimum": 1, "maximum": 200,
-                      "description": "建几个（默认 5，上限 200，可全量 150）"}},
+            "limit": {"type": "integer", "minimum": 1, "maximum": 2000,
+                      "description": "建几个；**不传 = 全部（与采样数量一致）**，调试时传前 N 个"}},
             "required": []}}},
     {"type": "function", "function": {
         "name": "get_last_model",
@@ -116,7 +116,8 @@ AGENT_GUIDE = """你是穿越机设计流程的**调度智能体**。你可以�
    （默认 150 个，他说数量就传 n_samples）。若返回 ok=false（INFEASIBLE 等），如实报错并停止；
    若 ok=true 但带 warnings（例如某个 GOOD 判据被定值锁死而自动降级、域体积被程序改写），
    要用一句话转述给用户，不要隐瞒。
-3. **start_modeling**：采样成功后，用返回的 csv 批量建模（默认前 5 个，他说"全量"再放大 limit）。
+3. **start_modeling**：采样成功后，用返回的 csv 批量建模，**默认建全部样本**
+   （与采样数量一致，机身/机架分开导出）；只有他说"先建几个看看"时才传 limit。
 4. 例外：用户把 8 个参数**全部给全**、且只要一个模型 → 直接 build_model（不必采样）。
 
 其它规则：
@@ -144,7 +145,7 @@ HELP = """可用参数（8 个，全部可选，给几个都行）：
   ── 建模（CAD）──
   「L=300，D=60，建个模型」      → 先采 150 个（其余在上下限内采样），再批量建模
   「8 个参数全给，建一个」        → 参数齐了只建单个模型
-  「把上一批样本建 5 个」         → 批量建模（每行用自己的几何）
+  「把上一批样本建 5 个」         → 只建前 5 个（不说数量 = 全部，机身+机架分开导出）
   「刚才那个模型建好了吗」        → 查上次建模结果
   ── 优化 ──
   「做多目标优化」
@@ -261,8 +262,11 @@ class Agent:
             "   文件：" + "  ".join(r["files"]),
         ])
 
-    def start_modeling(self, csv_path: str = None, limit: int = 5) -> Dict:
-        """批量建模：逐行读 CSV，每行用自己的 L/D/wheelbase。"""
+    def start_modeling(self, csv_path: str = None, limit=None) -> Dict:
+        """批量建模：逐行读 CSV；机身/机架分开导出，并做 6 项 QC。
+
+        默认建**全部**样本（与采样数量一致）；limit 只用于调试时先建前 N 个。
+        """
         import aircraft
         csv_path = csv_path or ((self.last or {}).get("samples") or {}).get("csv")
         if csv_path and not os.path.isabs(csv_path):
@@ -270,11 +274,12 @@ class Agent:
         if not csv_path or not os.path.exists(csv_path):
             return {"ok": False,
                     "error": "找不到样本 CSV：先采一轮样本，或把 samples.csv 路径传给我"}
-        limit = max(1, min(200, int(limit or 5)))
+        limit = None if limit in (None, "", 0) else max(1, min(2000, int(limit)))
         out = self._model_dir("model_batch")
         args = argparse.Namespace(from_csv=csv_path, L=None, D=None, wheelbase=None,
                                   prop_d=aircraft.PROP_D, gap=aircraft.MIN_GAP,
-                                  limit=limit, resume=False, out=out)
+                                  limit=limit or 0, resume=False, assembly=False,
+                                  out=out)
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):      # build_from_csv 的进度输出不要刷屏
             aircraft.build_from_csv(args)
@@ -282,34 +287,47 @@ class Agent:
             man = json.load(fh)
         ok_cases = [c for c in man["cases"] if c.get("ok")]
         bad = [c for c in man["cases"] if not c.get("ok")]
+        errs = []
+        for c in bad[:3]:
+            if c.get("status") == "rejected":
+                why = []
+                for pn in (c.get("rejected_parts") or []):
+                    why.append(pn + "." + "/".join(c["parts"][pn]["qc"]["failed"]))
+                errs.append(f"{c['case']}: " + ",".join(why))
+            else:
+                errs.append(f"{c['case']}: {str(c.get('error'))[:100]}")
         res = {"ok": bool(ok_cases), "csv": self._rel(csv_path),
                "out_dir": self._rel(out),
-               "n_ok": man["n_ok"], "n_fail": man["n_fail"],
+               "n_ok": man["n_ok"], "n_rejected": man.get("n_rejected", 0),
+               "n_fail": man["n_fail"], "n_parts": man.get("n_parts", 0),
                "elapsed_s": man["elapsed_s"],
-               "mass_range_g": ([round(min(c["mass_g"] for c in ok_cases), 1),
-                                 round(max(c["mass_g"] for c in ok_cases), 1)]
+               "mass_range_g": ([round(min(c["mass_est_g"] for c in ok_cases), 1),
+                                 round(max(c["mass_est_g"] for c in ok_cases), 1)]
                                 if ok_cases else None),
                "bbox_L_range_mm": ([round(min(c["bbox_mm"][0] for c in ok_cases), 1),
                                     round(max(c["bbox_mm"][0] for c in ok_cases), 1)]
                                    if ok_cases else None),
-               "errors": [str(c.get("error"))[:120] for c in bad[:3]],
+               "errors": errs,
                "manifest": self._rel(os.path.join(out, "manifest.json"))}
         if not res["ok"]:
-            res["error"] = (bad[0]["error"] if bad else "没有可建的样本")
+            res["error"] = (errs[0] if errs else "没有可建的样本")
         self.last_model = {"kind": "batch", **res}
         return res
 
     def fmt_batch(self, r: Dict) -> str:
         if not r.get("ok"):
             return f"❌ 批量建模失败：{r.get('error')}"
-        lines = [f"✅ 批量建模完成：成功 {r['n_ok']}，失败 {r['n_fail']}，"
-                 f"用时 {r['elapsed_s']} s"]
+        lines = [f"✅ 批量建模完成：合格 {r['n_ok']}，QC 剔除 {r.get('n_rejected', 0)}，"
+                 f"异常 {r['n_fail']}，用时 {r['elapsed_s']} s"]
         if r.get("mass_range_g"):
             lines.append(f"   质量范围 {r['mass_range_g'][0]:g}~{r['mass_range_g'][1]:g} g，"
                          f"包围盒长 {r['bbox_L_range_mm'][0]:g}~{r['bbox_L_range_mm'][1]:g} mm")
+        lines.append(f"   零件：机身 + 机架分开导出，合格样本各 2 个 STEP"
+                     f"（共 {2 * r['n_ok']} 个）；QC = isNull→isValid→Closed→体积→碎面→自交")
         if r.get("errors"):
-            lines.append("   失败原因：" + "；".join(str(e)[:60] for e in r["errors"]))
-        lines.append(f"   产物：{r['out_dir']}/（每例 STEP + params.json，索引 manifest.json）")
+            lines.append("   剔除/失败：" + "；".join(str(e)[:80] for e in r["errors"]))
+        lines.append(f"   产物：{r['out_dir']}/（每例 case_xxxx_body.step / _frame.step / params.json；"
+                     f"索引 manifest.json）")
         return "\n".join(lines)
 
     def optimize_stage(self) -> str:
@@ -363,15 +381,15 @@ class Agent:
                                     "再用返回的 CSV 调 start_modeling 批量建模"}
                 return self.build_one(merged, bool(args.get("export_stl")))
             if name == "start_modeling":
-                return self.start_modeling(args.get("csv"),
-                                           int(args.get("limit") or 5))
+                # limit 不传 = 全部（与采样数量一致）；只有显式传了才限制
+                return self.start_modeling(args.get("csv"), args.get("limit"))
             if name == "get_last_model":
                 lm = self.last_model
                 if not lm:
                     return {"ok": False, "error": "还没有建模过"}
                 keys = ("kind", "mode", "fixed", "sampled", "design", "mass_g",
-                        "bbox_mm", "constraints", "n_ok", "n_fail",
-                        "mass_range_g", "bbox_L_range_mm", "sampling",
+                        "bbox_mm", "constraints", "n_ok", "n_rejected", "n_fail",
+                        "n_parts", "mass_range_g", "bbox_L_range_mm", "sampling",
                         "out_dir", "files", "elapsed_s", "csv")
                 return {"ok": True, **{k: lm.get(k) for k in keys
                                        if lm.get(k) is not None}}

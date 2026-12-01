@@ -348,14 +348,128 @@ def read_meta(csv_path: str) -> dict:
     return {}
 
 
-def build_from_csv(args) -> int:
-    """按 CSV 逐行建模：每行自带 8 个设计变量，几何随行变化。
+# =============================================================================
+# 分件导出 + 模型 QC
+# =============================================================================
+QC_TOL = {
+    "volume_mm3": 1e-6,        # 体积低于此值 → 退化实体
+    "face_area_mm2": 1e-4,     # 任一面积低于此值 → 碎面/针尖面
+    "self_inter_mm3": 1e-6,    # 自交容差（OCC 的 CheckerSI 只给标志，见下）
+}
 
-    兼容两类 CSV：
-      · 8 列新 CSV（doe.write_csv 的产物）：L / D / wheelbase 逐行生效；
-      · 5 列旧 CSV：缺的三列只能由 --L / --D / --wheelbase 或同名 _meta.json **显式**
-        兜底；两者都没给则该行直接失败（不再用 500/100/230 之类的默认值）。
-    单个样本失败不会中断整批，失败原因写进 manifest。
+
+def _as_shape(obj):
+    """Workplane / Shape 统一成 Shape。"""
+    return obj.val() if hasattr(obj, "val") else obj
+
+
+def export_shape(shape, stem: str) -> str:
+    """导出单个零件为 STEP，返回路径。"""
+    os.makedirs(os.path.dirname(os.path.abspath(stem)), exist_ok=True)
+    path = f"{stem}.step"
+    cq.exporters.export(_as_shape(shape), path)
+    return path
+
+
+def qc_check(obj, tag: str = "") -> dict:
+    """按固定顺序校核一个零件；任一不通过 → ok=False 并立即返回。
+
+    顺序（与用户约定一致）：
+      1) isNull         空形体
+      2) isValid        BRep 拓扑非法（非流形、拓扑邻接错乱）
+      3) Closed         非闭合壳（compound 本身不置 closed 位，按 shell 判）
+      4) Volume         < 1e-6 mm³ → 退化实体
+      5) Face.Area      任一 < 1e-4 mm² → 碎面
+      6) 自交           BOPAlgo_CheckerSI（OCC 自交检查；等价于“相交体积 > 0”）
+    """
+    shp = _as_shape(obj)
+    res = {"tag": tag, "ok": False, "failed": [], "checks": {},
+           "volume_mm3": None, "faces": None, "min_face_mm2": None,
+           "solids": None, "shells": None}
+    try:
+        # 1) 空形体
+        if shp.wrapped.IsNull():
+            res["failed"].append("isNull")
+            res["checks"]["isNull"] = False
+            return res
+        res["checks"]["isNull"] = True
+
+        # 2) BRep 拓扑
+        ok_v = bool(shp.isValid())
+        res["checks"]["isValid"] = ok_v
+        if not ok_v:
+            res["failed"].append("isValid")
+            return res
+
+        # 3) 闭合实体（按 shell 的 closed 位；solid/compound 自身不置位）
+        shells = shp.Shells()
+        res["shells"] = len(shells)
+        res["solids"] = len(shp.Solids())
+        closed = bool(shells) and all(s.wrapped.Closed() for s in shells)
+        res["checks"]["closed"] = closed
+        if not closed:
+            res["failed"].append("closed")
+            return res
+
+        # 4) 体积
+        vol = abs(float(shp.Volume()))
+        res["volume_mm3"] = round(vol, 3)
+        res["checks"]["volume"] = vol >= QC_TOL["volume_mm3"]
+        if not res["checks"]["volume"]:
+            res["failed"].append("volume")
+            return res
+
+        # 5) 退化面（碎面/针尖面）
+        areas = [f.Area() for f in shp.Faces()]
+        res["faces"] = len(areas)
+        amin = min(areas) if areas else 0.0
+        res["min_face_mm2"] = round(amin, 6)
+        res["checks"]["face_area"] = bool(areas) and amin >= QC_TOL["face_area_mm2"]
+        if not res["checks"]["face_area"]:
+            res["failed"].append("face_area")
+            return res
+
+        # 6) 自相交兜底
+        from OCP.BOPAlgo import BOPAlgo_CheckerSI
+        from OCP.TopTools import TopTools_ListOfShape
+        chk = BOPAlgo_CheckerSI()
+        lst = TopTools_ListOfShape()
+        lst.Append(shp.wrapped)
+        chk.SetArguments(lst)
+        chk.Perform()
+        bad = bool(chk.HasErrors())
+        res["checks"]["self_intersection"] = not bad
+        if bad:
+            res["failed"].append("self_intersection")
+            try:
+                res["self_inter_report"] = str(chk.GetReport())[:400]
+            except Exception:
+                pass
+            return res
+
+        res["ok"] = True
+        return res
+    except Exception as exc:
+        res["failed"].append("exception")
+        res["error"] = f"{type(exc).__name__}: {exc}"
+        return res
+
+
+def _union_bbox(*shapes) -> list:
+    boxes = [s.val().BoundingBox() for s in shapes if s is not None]
+    if not boxes:
+        return [0.0, 0.0, 0.0]
+    lo = [min(b.xmin for b in boxes), min(b.ymin for b in boxes), min(b.zmin for b in boxes)]
+    hi = [max(b.xmax for b in boxes), max(b.ymax for b in boxes), max(b.zmax for b in boxes)]
+    return [round(hi[i] - lo[i], 2) for i in range(3)]
+
+
+def build_from_csv(args) -> int:
+    """按 CSV 逐行建模：**机身、机架分开建、分开导出**，并逐个做 6 项 QC。
+
+    每行用自己的 L/D/wheelbase。默认建**全部**样本（--limit 仅用于调试）；
+    --assembly 时额外导出整机装配（保留整机建模代码，供演示）。
+    单个样本损坏/异常不会中断整批，结果写进 manifest（ok / rejected / error）。
     """
     rows = read_samples_csv(args.from_csv)
     meta = read_meta(args.from_csv)
@@ -382,82 +496,125 @@ def build_from_csv(args) -> int:
     os.makedirs(out, exist_ok=True)
 
     print(f"读入 {len(rows)} 个样本：{args.from_csv}")
-    print(f"逐行几何：L / D / wheelbase 取每行自己的值；输出：{out}")
-    print(f"桨直径 {args.prop_d:g} mm，缺口间隙 {args.gap:g} mm")
+    print(f"模式：机身 + 机架分开建模/导出（共 {2 * len(rows)} 个零件）"
+          + ("，另导出整机装配" if args.assembly else ""))
+    print(f"QC：isNull → isValid → Closed → 体积 → 碎面 → 自交（任一失败即剔除）")
+    print(f"输出：{out}")
 
-    cases, n_ok, n_fail, n_skip = [], 0, 0, 0
+    cases, n_ok, n_rej, n_fail, n_skip = [], 0, 0, 0, 0
     t0 = time.time()
     for i, row in enumerate(rows):
         name = f"case_{i:04d}"
         case_dir = os.path.join(out, name)
         stem = os.path.join(case_dir, name)
-        if args.resume and os.path.exists(f"{stem}.step"):
+        if args.resume and os.path.exists(f"{stem}_body.step") \
+                and os.path.exists(f"{stem}_frame.step"):
             n_skip += 1
             continue
 
         design = params_from_row(row, base=base)
         try:
             params = make_params(prop_d=args.prop_d, gap=args.gap, **design)
-            parts = build_parts(params)
-            assy = build_assembly(params, parts)
-            info = summary(params, parts, assy)
-            info["files"] = export_assembly(assy, stem)
-            info["ok"] = True
-            info["case"] = name
-            info["design"] = params["design"]
-            info["sample"] = {k: round(v, 5) for k, v in row.items()}
+            bp, fpk = params["body"], params["frame"]
+            body = mb.build_body(bp)          # 完整机身（装配挖口只在整机演示里做）
+            frame = fp.build_frame(fpk)
+            qc_b = qc_check(body, "body")
+            qc_f = qc_check(frame, "frame")
+
+            os.makedirs(case_dir, exist_ok=True)
+            files = {
+                "body": export_shape(body, f"{stem}_body"),
+                "frame": export_shape(frame, f"{stem}_frame"),
+            }
+            if args.assembly:
+                parts = build_parts(params)
+                assy = build_assembly(params, parts)
+                files["assembly"] = export_shape(assy, f"{stem}_assembly")
+
+            rejected = [p for p, q in (("body", qc_b), ("frame", qc_f)) if not q["ok"]]
+            vb = qc_b.get("volume_mm3") or 0.0
+            vf = qc_f.get("volume_mm3") or 0.0
+            info = {
+                "ok": not rejected,
+                "status": "ok" if not rejected else "rejected",
+                "case": name,
+                "design": params["design"],
+                "input": {"L": params["L"], "d": params["d"],
+                          "wheelbase": params["wheelbase"]},
+                "prop": params["prop"],
+                "files": {k: os.path.relpath(v, out).replace("\\", "/")
+                          for k, v in files.items()},
+                "parts": {
+                    "body": {"file": os.path.relpath(files["body"], out).replace("\\", "/"),
+                             "qc": qc_b},
+                    "frame": {"file": os.path.relpath(files["frame"], out).replace("\\", "/"),
+                              "qc": qc_f},
+                },
+                "volume_mm3": {"body": round(vb, 1), "frame": round(vf, 1),
+                               "total": round(vb + vf, 1)},
+                "mass_est_g": round((vb + vf) * RHO * 1000 + 4 * fp.MOTOR_MASS_G, 1),
+                "bbox_mm": _union_bbox(body, frame),
+            }
+            if rejected:
+                info["rejected_parts"] = rejected
             with open(os.path.join(case_dir, "params.json"), "w",
                       encoding="utf-8") as fh:
-                json.dump({"case": name, "design": params["design"],
-                           "input": info["input"], "body": info["body"],
-                           "frame": info["frame"], "prop": info["prop"],
-                           "volume_mm3": info["volume_mm3"],
-                           "mass_g": info["mass_g"], "bbox_mm": info["bbox_mm"],
-                           "valid": info["valid"]},
-                          fh, ensure_ascii=False, indent=2)
-            n_ok += 1
+                json.dump(info, fh, ensure_ascii=False, indent=2)
+            if rejected:
+                n_rej += 1
+            else:
+                n_ok += 1
         except Exception as exc:
-            info = {"ok": False, "case": name, "error": str(exc),
-                    "design": design, "sample": row}
+            info = {"ok": False, "status": "error", "case": name,
+                    "error": str(exc), "design": design}
             n_fail += 1
         cases.append(info)
 
         elapsed = time.time() - t0
         eta = elapsed / max(1, (i + 1)) * (len(rows) - i - 1)
-        dg = info.get("design") or {}
-        tag = " ".join(f"{k}={dg[k]:g}" for k in ("L", "D", "wheelbase") if k in dg)
         if info["ok"]:
-            print(f"[{i + 1}/{len(rows)}] {name}  {tag}  "
-                  f"{info['mass_g']:.1f} g  valid={info['valid']}  "
-                  f"(已用 {elapsed:.0f}s, 预计还需 {eta:.0f}s)")
+            print(f"[{i + 1}/{len(rows)}] {name}  body✓ frame✓  "
+                  f"{info['mass_est_g']:.1f} g  (已用 {elapsed:.0f}s, 预计还需 {eta:.0f}s)")
+        elif info["status"] == "rejected":
+            bad = info.get("rejected_parts") or []
+            why = []
+            for p in bad:
+                q = info["parts"][p]["qc"]
+                why.append(f"{p}:{'/'.join(q['failed'])}")
+            print(f"[{i + 1}/{len(rows)}] {name}  ❌ QC 剔除（{'；'.join(why)}）")
         else:
-            print(f"[{i + 1}/{len(rows)}] {name}  {tag}  失败：{info['error']}")
+            print(f"[{i + 1}/{len(rows)}] {name}  失败：{info['error']}")
 
     manifest = {
         "csv": os.path.abspath(args.from_csv),
         "base": base,
         "geometry_per_row": not missing,
-        "n_total": len(rows), "n_ok": n_ok, "n_fail": n_fail, "n_skip": n_skip,
-        "elapsed_s": round(time.time() - t0, 1), "cases": cases,
+        "mode": "separate_parts",
+        "n_total": len(rows), "n_ok": n_ok, "n_rejected": n_rej,
+        "n_fail": n_fail, "n_skip": n_skip,
+        "n_parts": 2 * (n_ok + n_rej),
+        "qc_order": ["isNull", "isValid", "closed", "volume", "face_area", "self_intersection"],
+        "qc_tol": dict(QC_TOL),
+        "elapsed_s": round(time.time() - t0, 1),
+        "cases": cases,
     }
     with open(os.path.join(out, "manifest.json"), "w", encoding="utf-8") as fh:
         json.dump(manifest, fh, ensure_ascii=False, indent=2)
 
     print("=" * 60)
-    print(f"完成：成功 {n_ok}，失败 {n_fail}，跳过 {n_skip}，用时 {manifest['elapsed_s']} s")
-    if n_fail:
+    print(f"完成：合格 {n_ok}，QC 剔除 {n_rej}，异常 {n_fail}，跳过 {n_skip}；"
+          f"零件 STEP {2 * (n_ok + n_rej)} 个，用时 {manifest['elapsed_s']} s")
+    if n_rej:
         reasons = {}
         for c in cases:
-            if not c["ok"]:
-                key = str(c["error"]).split("：")[0][:40]
-                reasons[key] = reasons.get(key, 0) + 1
-        print("[失败原因分布]")
-        for k, v in sorted(reasons.items(), key=lambda kv: -kv[1]):
-            print(f"  {v:4d} 次  {k}")
-        print(f"      第一条：{next(c['error'] for c in cases if not c['ok'])}")
-        print("      常见原因：轴距与桨叶约束不匹配（5 寸桨 + φ100 机身最少 227 mm）")
+            if c.get("status") == "rejected":
+                for p in c.get("rejected_parts") or []:
+                    for f in c["parts"][p]["qc"]["failed"]:
+                        k = f"{p}.{f}"
+                        reasons[k] = reasons.get(k, 0) + 1
+        print("[QC 剔除原因]", reasons)
     print(f"-> {os.path.join(out, 'manifest.json')}")
-    return 0 if n_fail == 0 else 2
+    return 0 if (n_fail == 0 and n_rej == 0) else 2
 
 
 def main(argv=None) -> int:
@@ -485,7 +642,10 @@ def main(argv=None) -> int:
     ap.add_argument("--show", default="all", choices=["all", "body", "frame", "none"],
                     help="OCP CAD Viewer 显示内容")
     ap.add_argument("--from-csv", default="", help="按 samples.csv 逐行批量建模")
-    ap.add_argument("--limit", type=int, default=0, help="只建前 N 个（调试用）")
+    ap.add_argument("--limit", type=int, default=0,
+                    help="只建前 N 个（调试用；默认 0 = 全部）")
+    ap.add_argument("--assembly", action="store_true",
+                    help="额外导出整机装配 STEP（演示用；默认只出机身+机架）")
     ap.add_argument("--resume", action="store_true", help="跳过已生成的 case")
     ap.add_argument("--samples", type=int, default=0,
                     help="只生成 N 个 8 维最优拉丁超立方样本（写 CSV，不建模）")

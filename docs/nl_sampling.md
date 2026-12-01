@@ -240,7 +240,7 @@ $env:LLM_PROVIDER = 'deepseek'; $env:LLM_MODEL = 'deepseek-chat'
 | `get_parameter_spec` | 列出可输入参数 | 变量表 |
 | `get_last_result` | 查上一批采样结果 | 内存里的 `last` |
 | `build_model` | **单模型**：8 个参数必须给全；不全时只返回缺失清单，由 LLM 先调 `run_sampling` | `aircraft.make_params/build_parts/summary` + `geom_guard.judge` |
-| `start_modeling` | **批量建模**：逐行读 samples.csv，每行用自己的 L/D/wheelbase | `aircraft.build_from_csv`（默认只建前 5 个，上限 200，可全量 150） |
+| `start_modeling` | **批量建模**：逐行读 samples.csv；机身、机架**分开导出**并逐个做 6 项 QC | `aircraft.build_from_csv`（默认建全部，`limit` 仅调试） |
 | `get_last_model` | 查上次建模结果（成功/失败数、质量范围、产物目录） | 内存里的 `last_model` |
 | `run_optimization` | 优化阶段状态 | 返回 `missing` 清单（未接入） |
 
@@ -252,7 +252,7 @@ $env:LLM_PROVIDER = 'deepseek'; $env:LLM_MODEL = 'deepseek-chat'
      └─ OK / UNDECIDED → ②
 ② run_sampling      用户给的参数当定值，其余当变量在上下限内采样（默认 150）
      └─ INFEASIBLE → 报错停下（附失败标签分布与放宽建议）
-③ start_modeling    用返回的 CSV 批量建模（默认前 5 个）
+③ start_modeling    用返回的 CSV 批量建模（默认全部；机身/机架分开导出 + 6 项 QC）
 ④ 例外：8 个参数全给且只要一个模型 → 直接 build_model
 ```
 
@@ -268,9 +268,26 @@ $env:LLM_PROVIDER = 'deepseek'; $env:LLM_MODEL = 'deepseek-chat'
 ③ 结果记录在 spec.good_rule（status / free / locked_in / locked_out）
 ```
 
+**模型 QC（建完立刻做，任一失败 → 该样本剔除）**：
+
+| # | 检查 | 判据 | 失败含义 |
+|---|---|---|---|
+| 1 | `isNull()` | `True` | 空形体 |
+| 2 | `isValid()` | `False` | BRep 拓扑非法 |
+| 3 | `Closed()` | 任一 shell 未闭合 | 非闭合壳，求解器无法识别 |
+| 4 | 体积 | `< 1e-6 mm³` | 退化实体 |
+| 5 | 面面积 | 任一 `< 1e-4 mm²` | 碎面/针尖面，网格易崩 |
+| 6 | 自相交 | `BOPAlgo_CheckerSI` 报错 | 零件自穿，判废 |
+
+- 单位 mm，容差固定在 `aircraft.QC_TOL`，全程（建模/质检/干涉）复用。
+- 机身、机架**各自独立判定**；任一坏 → 整个样本 `status=rejected`，计入 `manifest.n_rejected`，
+  不进入合格清单（STEP 仍保留在目录里便于排查）。
+- `manifest.json` 里有 `qc_order`、`qc_tol`、每例 `parts.body.qc` / `parts.frame.qc`。
+
 **建模工具的两条约定**：
 
-1. **单模型 ~3~6 s，批量每个 ~1~4 s**：所以 `start_modeling` 默认只建 5 个，用户明确说「全量/都建」才放大 `limit`（上限 200）。
+1. **默认建全部样本**（与采样数量一致）。单个样本约 0.8~1.2 s（建两件 + 6 项 QC + 导出），150 个样本约 3 分钟、300 个 STEP。
+   `limit` 只用于「先建几个看看」的调试场景。
 2. 工具返回的 `files` / `out_dir` / `csv` 必须原样转述，不要自己改写或截断目录（AGENT_GUIDE 里已写成硬规则）。
 
 **为什么不再「补默认值」**（2026-12-01 重构）：
@@ -308,7 +325,7 @@ loop ≤ 6 步:
 你> L=300，D=60，建个模型
 助手> 已完成：L=300、D=60 通过自检，其余 6 个参数在上下限内采样。
       - 采样：交付 150 个（池内合格率 41.4%）
-      - 建模：前 5 个全部成功，质量 309.5~502.2 g
+      - 建模：150 个全部合格（300 个零件：机身 + 机架各 150），质量 291.7~636.1 g，170.9 s
       〔工具轨迹〕✓check_parameters → ✓run_sampling → ✓start_modeling
 你> 前段 0.6，尾段 0.3，采 20 个
 助手> 这组参数本身违反约束，已停止，未采样：
