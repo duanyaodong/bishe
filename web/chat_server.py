@@ -151,14 +151,10 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="网页聊天窗口（采样/建模/优化）")
     ap.add_argument("--port", type=int, default=8771)
     ap.add_argument("--host", default="127.0.0.1")
-    ap.add_argument("--no-llm", action="store_true")
     ap.add_argument("--model", default=None)
     ap.add_argument("--out", default="out/chat")
-    ap.add_argument("--tool-calling", action="store_true",
-                    help="智能体模式：LLM 自己决定调用哪个工具")
     a = ap.parse_args(argv)
-    AGENT = chat_agent.Agent(no_llm=a.no_llm, out_root=a.out, model=a.model,
-                             tool_calling=a.tool_calling)
+    AGENT = chat_agent.Agent(out_root=a.out, model=a.model)
     srv = ThreadingHTTPServer((a.host, a.port), H)
     print(f"[chat] http://{a.host}:{a.port}  （Ctrl+C 退出）")
     try:

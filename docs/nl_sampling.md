@@ -145,43 +145,11 @@ $env:LLM_PROVIDER = 'deepseek'; $env:LLM_MODEL = 'deepseek-chat'
 # 跳过 LLM 解析，直接给 JSON（回归测试用）
 .venv\Scripts\python.exe sample_from_nl.py --json-file case.json
 
-# 完全离线（规则兜底解析 + 模板报错）
-.venv\Scripts\python.exe sample_from_nl.py --no-llm --text "L=230, arm_t=6"
 ```
 
 产物：`<out>/result.json`、`<out>/samples.csv`（8 变量 + margin + zone）。
 
-### 6.1 网页实时反馈（推荐演示用）
-
-```powershell
-# 方式 A：双击
-web\run_nl_check.bat
-
-# 方式 B：命令行
-$env:LLM_API_KEY = (Get-Content rag\llm_key.txt -Raw).Trim()
-.venv\Scripts\python.exe web\nl_check.py --port 8770
-# 浏览器打开 http://127.0.0.1:8770/
-```
-
-页面行为：
-
-- **打字即反馈**：输入框每次停顿 350 ms，前端把文本 POST 到 `/api/check`（`mode=rule`），
-  用正则解析（不联网、毫秒级），右侧 13 条约束立刻显示红/绿/灰；
-- **🟢 绿**：给定值之间不矛盾（或该约束只凭给定值就满足）；
-  **🔴 红**：给定值本身违反该约束（附代入表达式与要求值）；
-  **⚪ 灰**：这条约束还要看其余变量（显示公式，不下结论）；
-- **「用云端 LLM 重解析」**：对模糊自然语言（如"臂厚不要超过 7"、"能装 6S 电池"）走 `/api/check?mode=llm`，
-  2~5 s 返回，解析结果与红绿灯同步刷新；
-- **越界只提示不判错**：如 `Ka=0.6` 显示"提示（不判错）：超出允许范围 [0.15,0.3]"，但红绿灯取决于约束；
-- 支持 URL 预填：`http://127.0.0.1:8770/#前段长度比例系数 0.6，尾段 0.3`。
-
-接口：
-
-| 方法 | 路径 | 说明 |
-|---|---|---|
-| GET | `/` | 单页（内联 HTML/CSS/JS，无外部依赖） |
-| GET | `/api/schema` | 变量表与示例短语 |
-| POST | `/api/check` | `{text, mode:"rule"\|"llm"}` → 13 条约束三态 + 消息 |
+> 解析与采样域生成都依赖云端 LLM；没有 `LLM_API_KEY` 会直接报错，不再有离线兜底。
 
 ## 七、验收测试矩阵（实测）
 
@@ -244,7 +212,6 @@ $env:LLM_API_KEY = (Get-Content rag\llm_key.txt -Raw).Trim()
 
 ## 九、已知局限
 
-- `parse_rule_based` 只认「变量名 + 数字」，**不理解"不要太大"这类模糊表述**（要靠 LLM）；
 - 可行性探测是**采样证明**：20000 点全失败 ⇒ *很可能*矛盾，但不构成数学证明
   （对本题几何约束够用；若要严格，可对 13 条约束做区间算术）；
 - LLM 解释文案可能引用 `share` 数字，属于"程序给证据、模型组织语言"，**数字以后者为准**；
@@ -253,53 +220,15 @@ $env:LLM_API_KEY = (Get-Content rag\llm_key.txt -Raw).Trim()
 
 ---
 
-## 十、统一对话入口（采样 / 建模 / 优化）
+## 十、对话入口（LLM 工具调用）
 
-> 用户随便说，不设格式限制；LLM 只负责「听懂 + 填参数」，判定与执行永远由程序完成。
-
-**命令行**
-
-```powershell
-.venv\Scripts\python.exe chat_agent.py            # 交互
-.venv\Scripts\python.exe chat_agent.py --no-llm   # 离线（正则兜底）
-```
-
-**网页聊天窗口**
-
-> 最省事：双击 `run_chat_web.bat`（自动读 `rag\llm_key.txt`、默认 `--tool-calling`、起在 8771）。
-> 想换端口：`run_chat_web.bat --port 8772`。
+> 只有一种模式：LLM 解析用户话术，**自己决定调哪个工具**；数值与判定永远由程序算。
+> 旧的 JSON 协议模式与 `--no-llm` 离线模式已移除。
 
 ```powershell
-$env:LLM_API_KEY = (Get-Content rag\llm_key.txt -Raw).Trim()
-.venv\Scripts\python.exe web\chat_server.py --port 8771
-# 打开 http://127.0.0.1:8771/
-```
-
-**每轮协议**：LLM 输出 `{"action": reply|sample|model|optimize, "text": ..., "fixed": ..., "ranges": ..., "n_samples": ..., "reset": ...}`，
-程序按 action 分发：
-
-| action | 程序做什么 |
-|---|---|
-| `reply` | 直接回显；若问「有哪些参数」则附参数表 |
-| `check` | 只做定值自检（13 条约束三态判定，不采样），返回违反项、代入值、要求、差多少、修改建议 |
-| `sample` | 合并参数 → `sample_from_nl.run(pipeline="main")`（收缩域+三区配额）→ 回显交付数 / 池内合格率 / margin / 分区 / CSV |
-| `model` | 8 个参数给全 → 建**单个**模型；只给一部分 → 这几个当定值，其余在上下限内**采样补齐**后建模（默认 5 个），不补默认值 |
-| `optimize` | 报「未接入」+ 前置条件（需要有限元产出的 mass/u/σ） |
-
-**状态记忆**：参数跨轮累积（「把轴距改成 260，再跑一次」可直接接上）；说「清空/重新开始」或 `/reset` 重置。
-**失败反馈**：参数矛盾时回显违反的约束 + 程序算出的修改建议 + 当前参数快照。
-
----
-
-## 十一、智能体模式（tool calling）
-
-> 加 `--tool-calling`，主流程从「一次 JSON 协议」变成「LLM 自己决定调哪个脚本、调几次」。
-
-```powershell
-# 命令行
-.venv\Scripts\python.exe chat_agent.py --tool-calling
-# 网页
-.venv\Scripts\python.exe web\chat_server.py --port 8771 --tool-calling
+# 最省事：双击 run_chat_web.bat（自动读 rag\llm_key.txt，起在 8771）
+.venv\Scripts\python.exe chat_agent.py                       # 命令行
+.venv\Scripts\python.exe web\chat_server.py --port 8771      # 网页
 ```
 
 **暴露给模型的工具**（OpenAI tools 协议，DeepSeek 支持）：
@@ -315,7 +244,19 @@ $env:LLM_API_KEY = (Get-Content rag\llm_key.txt -Raw).Trim()
 | `get_last_model` | 查上次建模结果（成功/失败数、质量范围、产物目录） | 内存里的 `last_model` |
 | `run_optimization` | 优化阶段状态 | 返回 `missing` 清单（未接入） |
 
-**建模工具的两条约定**（避免对话里等太久 / 说错路径）：
+**标准流程**（用户给出参数后，LLM 必须按这个顺序调工具）：
+
+```
+① check_parameters  只判定值本身是否矛盾（13 条约束三态判定，不采样）
+     ├─ VIOLATED → 直接报错停下：约束中文名 + 代入值 + 要求 + 差多少 + 1~2 条修改建议
+     └─ OK / UNDECIDED → ②
+② run_sampling      用户给的参数当定值，其余当变量在上下限内采样（默认 150）
+     └─ INFEASIBLE → 报错停下（附失败标签分布与放宽建议）
+③ start_modeling    用返回的 CSV 批量建模（默认前 5 个）
+④ 例外：8 个参数全给且只要一个模型 → 直接 build_model
+```
+
+**建模工具的两条约定**：
 
 1. **单模型 ~3~6 s，批量每个 ~1~4 s**：所以 `start_modeling` 默认只建 5 个，用户明确说「全量/都建」才放大 `limit`（上限 200）。
 2. 工具返回的 `files` / `out_dir` / `csv` 必须原样转述，不要自己改写或截断目录（AGENT_GUIDE 里已写成硬规则）。
@@ -328,23 +269,10 @@ $env:LLM_API_KEY = (Get-Content rag\llm_key.txt -Raw).Trim()
   建模模块不再自带区间——曾经自带 `arm_t∈[10,20]`、`n≤2.5`，和采样边界 drift 过，
   导致采样域里的样本建不出来。
 - 用户只给几个参数时，这几个当**定值**，其余**直接复用采样阶段入口**
-  （`sample_from_nl.run`，与 `run_sampling` 同一个函数：G4 主流程；没有 LLM 时
-  自动回退到切片采样），得到 `samples.csv` 后再用 `start_modeling` 逐行建模。
+  （`sample_from_nl.run`，与 `run_sampling` 同一个函数），得到 `samples.csv` 后再逐行建模。
   不另写补齐器、不做默认值填补。
 - 这样后续「批量有限元 → 代理模型 → 多目标优化」里，定值维可以固定成零宽边界，
   最优解只落在被采样的那几维上——这正是采样的意义。
-
-**标准流程**（用户给出参数后，LLM 必须按这个顺序调工具）：
-
-```
-① check_parameters  只判定值本身是否矛盾（13 条约束三态判定，不采样）
-     ├─ VIOLATED → 直接报错停下：约束中文名 + 代入值 + 要求 + 差多少 + 1~2 条修改建议
-     └─ OK / UNDECIDED → ②
-② run_sampling      用户给的参数当定值，其余当变量在上下限内采样（默认 150）
-     └─ INFEASIBLE → 报错停下（附失败标签分布与放宽建议）
-③ start_modeling    用返回的 CSV 批量建模（默认前 5 个）
-④ 例外：8 个参数全给且只要一个模型 → 直接 build_model
-```
 
 **一轮的循环**（`chat_agent.turn_agent`）：
 
@@ -359,32 +287,24 @@ loop ≤ 6 步:
     else: 输出 msg.content，结束
 ```
 
-**与旧模式的关系**：工具内部调用的仍是同一套校验与采样代码，所以「模型自主」只影响**调用时机**，不影响**判定正确性**；最终回答末尾会附 `〔工具轨迹〕✓run_sampling → ✗check_parameters`，便于在论文/答辩里展示"模型确实调用了工具"。
+**工具轨迹**：最终回答末尾会附 `〔工具轨迹〕✓check_parameters → ✓run_sampling → ✓start_modeling`，
+便于在论文/答辩里展示「模型确实调用了工具」。
 
 **实测（deepseek-chat）**：
 
 ```
-你> 轴距 250，臂厚 6，臂宽不超过 20，采 30 个
-助手> 采样完成：交付 30 个（判定 55，池内合格率 54.5%）… GOOD 区 0 个，原因：宽厚比只能 2.5~3.33
-      〔工具轨迹〕✓run_sampling
-你> 前段 0.6，尾段 0.3 行不行
-助手> 不行，2 条约束被违反：KA_KC_TOO_LARGE（0.9 > 0.6）、BATT_AXIAL…
+你> L=300，D=60，建个模型
+助手> 已完成：L=300、D=60 通过自检，其余 6 个参数在上下限内采样。
+      - 采样：交付 150 个（池内合格率 41.4%）
+      - 建模：前 5 个全部成功，质量 309.5~502.2 g
+      〔工具轨迹〕✓check_parameters → ✓run_sampling → ✓start_modeling
+你> 前段 0.6，尾段 0.3，采 20 个
+助手> 这组参数本身违反约束，已停止，未采样：
+      - 艏艉占比过大：Ka+Kc = 0.9，要求 ≤ 0.6，超出 0.3
+      - 电池舱长度不足：等直段只剩 0.1L，电池舱轴向差 66 mm
+      建议：把 a_ratio 降到 0.30 以内、c_ratio 保持 0.20~0.25，使 Ka+Kc 落在 0.45~0.55
       〔工具轨迹〕✗check_parameters
-你> L=300，D=60，轴距 250，臂厚 12，帮我建个模型
-助手> 模型已生成，13 条几何约束全部通过（PASS）。
-      - 实际参数：L=300、D=60、轴距=250、arm_t=12；未指定的参数用默认值补齐：Ka=0.225、Kc=0.175、n=2.0、arm_w=21
-      - 质量 444.69 g，包围盒 300 × 204.78 × 204.78 mm
-      - 注意：最紧的约束是 KA_KC_TOO_SMALL（Ka+Kc=0.40，刚好达到下限），margin=0
-      〔工具轨迹〕✓build_model
-你> 轴距 250，臂厚 6，采 15 个
-      〔工具轨迹〕✓run_sampling
-你> 把上一批样本建 3 个
-助手> 建模完成：成功 3 / 失败 0，质量范围 637.2 ~ 853.5 g
-      〔工具轨迹〕✓start_modeling
 ```
 
-**离线兜底**（`--no-llm`）走同一套 `_plan_rule`，用正则识别参数与「建 N 个」，不联网也能建模：
-
-```powershell
-.venv\Scripts\python.exe chat_agent.py --no-llm --script "L=300，D=60，轴距 250，臂厚 12，建个模型"
-```
+**没有 LLM 时**：`chat_agent` 直接报错并提示检查 `rag\llm_key.txt` / `LLM_API_KEY`；
+采样入口也不再有「LLM 失败就回退切片采样」的静默降级。

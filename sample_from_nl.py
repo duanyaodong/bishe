@@ -21,8 +21,7 @@
   # 用现成 JSON 跳过 LLM 解析（调试/回归测试）
   .venv\\Scripts\\python.exe sample_from_nl.py --json '{"fixed":{"L":340,"D":45}}'
 
-  # 完全离线（规则兜底解析 + 模板报错）
-  .venv\\Scripts\\python.exe sample_from_nl.py --no-llm --text "L=230, arm_t=6"
+  # 解析与采样域都依赖云端 LLM；没有 key 会直接报错（不再有离线兜底）
 
 输出
 --------------------------------------------------------------------------------
@@ -153,75 +152,6 @@ P_EXPLAIN = """你是穿越机结构设计助手。用户提出的固定参数�
 # =============================================================================
 # 一、解析：自然语言 → JSON
 # =============================================================================
-
-_ALIAS = {
-    "机身长度": "L", "机身长": "L", "机长": "L", "长度": "L", "L": "L",
-    "机身宽度": "D", "机身宽": "D", "机身直径": "D", "直径": "D", "D": "D",
-    "轴距": "wheelbase", "wheelbase": "wheelbase",
-    "前段长度比例系数": "a_ratio", "前段长度比例": "a_ratio",
-    "前段比例系数": "a_ratio", "前段比例": "a_ratio", "首段比例": "a_ratio",
-    "ka": "a_ratio", "a_ratio": "a_ratio",
-    "尾段长度比例系数": "c_ratio", "尾部长度比例系数": "c_ratio",
-    "尾段比例系数": "c_ratio", "尾段比例": "c_ratio", "尾部比例": "c_ratio",
-    "尾段": "c_ratio", "尾部": "c_ratio",
-    "首段": "a_ratio", "前段": "a_ratio", "Ka": "a_ratio", "KA": "a_ratio",
-    "kc": "c_ratio", "Kc": "c_ratio", "KC": "c_ratio", "c_ratio": "c_ratio",
-    "尾部形状指数": "n", "形状指数": "n", "n": "n",
-    "机臂厚度": "arm_t", "机臂厚": "arm_t", "臂厚": "arm_t", "arm_t": "arm_t",
-    "机臂宽度": "arm_w", "机臂宽": "arm_w", "臂宽": "arm_w", "arm_w": "arm_w",
-}
-_UPPER = ("不超过", "不大于", "最多", "至多", "≤", "<=", "小于")
-_LOWER = ("不小于", "至少", "不少于", "≥", ">=", "大于")
-
-
-def parse_rule_based(text: str) -> Dict:
-    """离线兜底：只认「名字 + 数字 / 区间 / 不超过…」。不调网络，适合打字实时反馈。"""
-    fixed, ranges = {}, {}
-    used: List[Tuple[int, int]] = []
-    for alias in sorted(_ALIAS, key=len, reverse=True):
-        key = _ALIAS[alias]
-        if key in fixed or key in ranges:
-            continue
-        # 找一处**不与已用片段重叠**的出现（避免「前段长度…」里的「长度」被二次识别）
-        pos, start = -1, 0
-        while True:
-            p = text.find(alias, start)
-            if p < 0:
-                break
-            if not any(p < e and s0 < p + len(alias) for s0, e in used):
-                pos = p
-                break
-            start = p + 1
-        if pos < 0:
-            continue
-        # 只在"同一个子句"里找数字（遇到逗号/分号/句号就截断），避免串到下一个参数
-        tail = re.split(r"[，,；;。\n]", text[pos + len(alias):])[0][:24]
-        span_end = pos + len(alias)
-        # 区间 a~b / a-b / a 到 b
-        m = re.search(r"(\d+(?:\.\d+)?)\s*(?:~|-|到|至)\s*(\d+(?:\.\d+)?)", tail)
-        if m:
-            a, b = float(m.group(1)), float(m.group(2))
-            ranges[key] = [min(a, b), max(a, b)]
-            span_end += m.end()
-            used.append((pos, span_end))
-            continue
-        m = re.search(r"(\d+(?:\.\d+)?)", tail)
-        if not m:
-            continue
-        v = float(m.group(1))
-        lo, hi = BOUND[key]
-        head = tail[:m.start()]
-        if any(k in head for k in _UPPER):
-            ranges[key] = [lo, min(hi, v)]
-        elif any(k in head for k in _LOWER):
-            ranges[key] = [max(lo, v), hi]
-        else:
-            fixed[key] = v
-        span_end += m.end()
-        used.append((pos, span_end))
-    return {"fixed": fixed, "ranges": ranges, "n_samples": None,
-            "intent": text[:40], "unsupported": []}
-
 
 def parse_llm(text: str, model: Optional[str], lc) -> Tuple[Dict, str]:
     varhelp = "\n".join(f"- {k}: {CN[k]}，宽边界 [{BOUND[k][0]:g}, {BOUND[k][1]:g}]"
@@ -749,27 +679,22 @@ def explain_error(text: str, parsed: Dict, probe: Dict,
 
 def run(text: str = "", raw_json: Optional[Dict] = None, n: Optional[int] = None,
         model: Optional[str] = None, seed: int = 1, out_dir: str = "",
-        no_llm: bool = False, quiet: bool = False,
+        quiet: bool = False,
         check_only: bool = False, pipeline: str = "slice") -> Dict:
-    lc = None
-    if not no_llm:
-        import llm_client as lc  # noqa: F811
+    import llm_client as lc
 
-    # ① 解析
+    # ① 解析（只有两条路：现成 JSON，或云端 LLM 解析；没有离线兜底）
     if raw_json is not None:
         parsed = normalize_parsed(raw_json)
         parsed["source"] = "json"
-    elif no_llm:
-        parsed = normalize_parsed(parse_rule_based(text))
-        parsed["source"] = "rule"
     else:
         try:
             obj, how = parse_llm(text, model, lc)
             parsed = normalize_parsed(obj)
             parsed["source"] = how
         except Exception as e:
-            parsed = normalize_parsed(parse_rule_based(text))
-            parsed["source"] = f"rule(LLM 失败: {type(e).__name__}: {e})"
+            return {"ok": False, "reason": "LLM_FAILED", "text": text,
+                    "message": f"LLM 解析失败（需要云端 LLM）：{type(e).__name__}: {e}"}
     if n:
         parsed["n_samples"] = n
     n_want = int(parsed.get("n_samples") or 150)
@@ -865,9 +790,10 @@ def run(text: str = "", raw_json: Optional[Dict] = None, n: Optional[int] = None
             else:
                 warns_main = []
         except Exception as e:
-            pipeline = "slice"
-            pipe_note = f"（主流程失败，回退切片采样：{type(e).__name__}: {e}）"
-            warns_main = []
+            return {"ok": False, "reason": "SPEC_FAILED", "fixed": fixed,
+                    "ranges": ranges,
+                    "message": f"采样域生成失败（G4 主流程需要云端 LLM）："
+                               f"{type(e).__name__}: {e}"}
     if pipeline != "main":
         smp = sample_in_slice(fixed, ranges, min(n_want, 2000), seed=seed)
         rows = smp["rows"]
@@ -941,7 +867,6 @@ def main(argv=None) -> int:
     ap.add_argument("--model", default=None, help="模型名；不给用后端默认")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--out", default="", help="输出目录")
-    ap.add_argument("--no-llm", action="store_true", help="完全离线（规则兜底）")
     ap.add_argument("--pipeline", default="slice", choices=["slice", "main"],
                     help="采样器：slice=切片均匀采样；main=收缩域+三区配额（G4 主流程）")
     ap.add_argument("--check-only", action="store_true",
@@ -954,7 +879,7 @@ def main(argv=None) -> int:
     else:
         raw = json.loads(a.json) if a.json else None
     r = run(text=a.text, raw_json=raw, n=a.n, model=a.model, seed=a.seed,
-            out_dir=a.out, no_llm=a.no_llm, quiet=a.quiet,
+            out_dir=a.out, quiet=a.quiet,
             check_only=a.check_only, pipeline=a.pipeline)
     return 0 if r.get("ok") else 2
 

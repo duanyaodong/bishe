@@ -37,7 +37,7 @@ OLLAMA = os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434")
 
 # ---------------------------------------------------------------- 一个入口，两种后端
 # 切云 API 只需三个环境变量，所有调用方（sample_loop / experiment* / exp_boundary /
-# nl_parse / spec_builder）零改动——它们都只调 call_ollama()。
+# 其余脚本）零改动——它们都只调 call_ollama()。
 #
 #   $env:LLM_PROVIDER = "deepseek"      # 见下面的 PROVIDERS 表
 #   $env:LLM_BASE_URL = "https://api.deepseek.com"    # 可省，用表里的默认

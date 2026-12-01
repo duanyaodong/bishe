@@ -1,5 +1,5 @@
 @echo off
-rem run_chat_web.bat -- web chat with the API key loaded (tool-calling by default)
+rem run_chat_web.bat -- web chat (LLM tool-calling agent, key loaded)
 rem   run_chat_web.bat               -> http://127.0.0.1:8771/
 rem   run_chat_web.bat --port 8772   -> http://127.0.0.1:8772/
 rem   keep this window open; close it or press Ctrl+C to stop the server
@@ -19,5 +19,5 @@ echo.
 echo   Web chat:  http://127.0.0.1:%PORT%/
 echo   Keep this window open; close it or press Ctrl+C to stop.
 echo.
-"%~dp0.venv\Scripts\python.exe" "%~dp0web\chat_server.py" --port %PORT% --tool-calling %*
+"%~dp0.venv\Scripts\python.exe" "%~dp0web\chat_server.py" --port %PORT% %*
 endlocal

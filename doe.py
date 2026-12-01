@@ -192,7 +192,7 @@ def max_abs_corr(X) -> float:
 
 def olhs(n: int = 80, k: int = None, seed: int = None,
          restarts: int = 5, iters: int = 300, p: float = 15.0):
-    """带 Φp 局部搜索的 OLHS（小样本用；llm_agent 仍在调用）。"""
+    """带 Φp 局部搜索的 OLHS（小样本用）。"""
     k = k or K
     rng = random.Random(seed)
     best_X, best_phi = None, float("inf")
@@ -255,47 +255,6 @@ def _add_derived(r: Dict[str, float]) -> None:
     r["b"] = r["L"] - r["a"] - r["c"]
     r["theta_cone"] = (math.degrees(math.atan((r["D"] / 2.0) / r["c"]))
                        if r["c"] > 0 else 0.0)
-
-
-# =============================================================================
-# 三、旧接口兼容（llm_agent.py 仍在用）
-# =============================================================================
-LEGACY_BOUNDS: List[Tuple[str, float, float]] = [
-    ("a_ratio", 0.15, 0.30),
-    ("c_ratio", 0.15, 0.30),
-    ("n", 1.50, 2.50),
-    ("arm_w", 15.0, 27.0),
-    ("arm_t", 10.0, 20.0),
-]
-
-
-def to_physical(X: Sequence[Sequence[float]],
-                L: Optional[float] = None, d: Optional[float] = None
-                ) -> List[Dict[str, float]]:
-    """兼容旧接口：归一化样本 → 物理参数字典列表（含派生 a/b/c/theta_cone）。
-
-    8 维下 L/D/wheelbase 本身是设计变量，入参 L、d 被忽略；
-    5 维（旧变量集）则用入参 L、d 作为定值换算。
-    """
-    if not X:
-        return []
-    rows: List[Dict[str, float]] = []
-    if len(X[0]) == K:
-        rows = _denorm(X)
-    else:
-        Lv = float(L if L is not None else 500.0)
-        dv = float(d if d is not None else 100.0)
-        for u in X:
-            row = {"L": Lv, "D": dv, "wheelbase": 230.0}
-            for (name, lo, hi), v in zip(LEGACY_BOUNDS, u):
-                row[name] = lo + (hi - lo) * v
-            rows.append(row)
-    for r in rows:
-        r.setdefault("L", float(L if L is not None else 500.0))
-        r.setdefault("D", float(d if d is not None else 100.0))
-        r.setdefault("wheelbase", 230.0)
-        _add_derived(r)
-    return rows
 
 
 # =============================================================================

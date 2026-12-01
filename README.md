@@ -14,9 +14,8 @@
 | `rag/rule.md` | 采样 Agent 的 system prompt（§3 力学机理、§5 三区划分） |
 | `rag/sample_loop.py` | 多轮采样主循环（LLM 给规格 → 采样 → 回喂） |
 | `sample_from_nl.py` | 自然语言 → 定值参数 → **定值自检**（不采样）→ 采样 |
-| `chat_agent.py` | 统一对话入口（命令行）：采样 / 建模 / 优化 |
+| `chat_agent.py` | 对话智能体：LLM 自己调工具（自检 → 采样 → 建模） |
 | `web/chat_server.py` | 同一对话的网页版（默认 8771） |
-| `web/nl_check.py` | 参数自检的实时网页（默认 8770） |
 | `experiment3.py` | 四组消融（G1 全域 / G2 只收缩 / G3 只分区 / G4 收缩+分区） |
 | `calib_domain_vol.py` | 域体积标定（0.55%~10%） |
 | `fea/` | PyMAPDL 批量静力分析脚本 |
@@ -37,8 +36,7 @@ $env:LLM_PROVIDER = 'deepseek'; $env:LLM_MODEL = 'deepseek-chat'
 双击 `run_chat.bat` 即可（自动定位项目、读 key、进对话）；命令行也能传参：
 
 ```bat
-run_chat.bat                      :: 普通模式
-run_chat.bat --tool-calling       :: 智能体模式（LLM 自己调工具）
+run_chat.bat                      :: 对话智能体（LLM 自己调工具）
 ```
 
 > 注意：**不要在别的目录直接敲 `.venv\Scripts\python.exe ...`**
@@ -53,12 +51,9 @@ run_chat.bat --tool-calling       :: 智能体模式（LLM 自己调工具）
 # 2) 只做参数自检（不采样）
 .venv\Scripts\python.exe sample_from_nl.py --json-file case.json --check-only
 
-# 3) 统一对话（命令行；加 --tool-calling 进入智能体模式）
+# 3) 对话智能体（命令行 / 网页）
 .venv\Scripts\python.exe chat_agent.py
-
-# 4) 网页聊天 / 参数自检
 .venv\Scripts\python.exe web\chat_server.py --port 8771
-.venv\Scripts\python.exe web\nl_check.py   --port 8770
 
 # 5) 四组对照实验（10 次，需云端 key）
 .venv\Scripts\python.exe experiment3.py --repeats 10 --n 150 --model deepseek-chat --out out\experiment3
