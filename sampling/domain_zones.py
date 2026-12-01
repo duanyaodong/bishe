@@ -299,6 +299,7 @@ def sample_domain_zones(spec: Dict, n_total: int = 150, seed: Optional[int] = No
     dom = spec["domain"]
     zones = spec["zones"]
     rng = random.Random(seed)
+    vol_domain = domain_volume(dom)        # 域体积（注入定值**之前**算，否则零宽维会变 0）
     if fixed:
         dom = json.loads(json.dumps(dom))          # 深拷贝，别改调用方的 spec
         for k, v in fixed.items():
@@ -407,7 +408,7 @@ def sample_domain_zones(spec: Dict, n_total: int = 150, seed: Optional[int] = No
             "n_final": len(rows_out),
             "N": total_drawn,
             "efficiency": round(100.0 * len(rows_out) / max(1, total_drawn), 2),
-            "domain_volume": round(domain_volume(dom), 5),
+            "domain_volume": round(vol_domain, 5),
             "per_zone": report,
             "need": need,
             "achieved": {z["name"]: report.get(z["name"], {}).get("bench", 0)
