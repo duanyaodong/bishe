@@ -266,6 +266,9 @@ $env:LLM_API_KEY = (Get-Content rag\llm_key.txt -Raw).Trim()
 
 **网页聊天窗口**
 
+> 最省事：双击 `run_chat_web.bat`（自动读 `rag\llm_key.txt`、默认 `--tool-calling`、起在 8771）。
+> 想换端口：`run_chat_web.bat --port 8772`。
+
 ```powershell
 $env:LLM_API_KEY = (Get-Content rag\llm_key.txt -Raw).Trim()
 .venv\Scripts\python.exe web\chat_server.py --port 8771
