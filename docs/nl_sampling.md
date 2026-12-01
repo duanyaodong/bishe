@@ -279,7 +279,7 @@ $env:LLM_API_KEY = (Get-Content rag\llm_key.txt -Raw).Trim()
 |---|---|
 | `reply` | 直接回显；若问「有哪些参数」则附参数表 |
 | `sample` | 合并参数 → `sample_from_nl.run(pipeline="main")`（收缩域+三区配额）→ 回显交付数 / 池内合格率 / margin / 分区 / CSV |
-| `model` | 报「未接入」+ 缺什么（`aircraft.py:build_from_csv` 需改逐行读取） |
+| `model` | 有定值 → 建**单个**模型（STEP，回显质量/包围盒/13 条约束判定）；`n_models=N` → 用上一批样本批量建 N 个 |
 | `optimize` | 报「未接入」+ 前置条件（需要有限元产出的 mass/u/σ） |
 
 **状态记忆**：参数跨轮累积（「把轴距改成 260，再跑一次」可直接接上）；说「清空/重新开始」或 `/reset` 重置。
@@ -305,9 +305,16 @@ $env:LLM_API_KEY = (Get-Content rag\llm_key.txt -Raw).Trim()
 | `check_parameters` | 只判参数是否矛盾（不采样） | `sample_from_nl.check_direct` |
 | `run_sampling` | 采 n 个样本 | `sample_from_nl.run`（含自检 → 可行域探测 → 采样） |
 | `get_parameter_spec` | 列出可输入参数 | 变量表 |
-| `get_last_result` | 查上一批结果 | 内存里的 `last` |
-| `start_modeling` | 建模阶段状态 | 返回 `missing` 清单（未接入） |
+| `get_last_result` | 查上一批采样结果 | 内存里的 `last` |
+| `build_model` | **建单个模型**：8 个参数任给几个，缺的补默认值，出 STEP + 质量/包围盒/13 条约束判定 | `aircraft.make_params → build_parts → summary → export_assembly`，约束用 `geom_guard.judge` |
+| `start_modeling` | **批量建模**：逐行读 samples.csv，每行用自己的 L/D/wheelbase | `aircraft.build_from_csv`（默认只建前 5 个，上限 50） |
+| `get_last_model` | 查上次建模结果（成功/失败数、质量范围、产物目录） | 内存里的 `last_model` |
 | `run_optimization` | 优化阶段状态 | 返回 `missing` 清单（未接入） |
+
+**建模工具的两条约定**（避免对话里等太久 / 说错路径）：
+
+1. **单模型 ~3~6 s，批量每个 ~4 s**：所以 `start_modeling` 默认只建 5 个，用户明确说「全量/都建」才放大 `limit`（上限 50）。
+2. 工具返回的 `files` / `out_dir` / `csv` 必须原样转述，不要自己改写或截断目录（AGENT_GUIDE 里已写成硬规则）。
 
 **一轮的循环**（`chat_agent.turn_agent`）：
 
@@ -333,4 +340,21 @@ loop ≤ 6 步:
 你> 前段 0.6，尾段 0.3 行不行
 助手> 不行，2 条约束被违反：KA_KC_TOO_LARGE（0.9 > 0.6）、BATT_AXIAL…
       〔工具轨迹〕✗check_parameters
+你> L=300，D=60，轴距 250，臂厚 12，帮我建个模型
+助手> 模型已生成，13 条几何约束全部通过（PASS）。
+      - 实际参数：L=300、D=60、轴距=250、arm_t=12；未指定的参数用默认值补齐：Ka=0.225、Kc=0.175、n=2.0、arm_w=21
+      - 质量 444.69 g，包围盒 300 × 204.78 × 204.78 mm
+      - 注意：最紧的约束是 KA_KC_TOO_SMALL（Ka+Kc=0.40，刚好达到下限），margin=0
+      〔工具轨迹〕✓build_model
+你> 轴距 250，臂厚 6，采 15 个
+      〔工具轨迹〕✓run_sampling
+你> 把上一批样本建 3 个
+助手> 建模完成：成功 3 / 失败 0，质量范围 637.2 ~ 853.5 g
+      〔工具轨迹〕✓start_modeling
+```
+
+**离线兜底**（`--no-llm`）走同一套 `_plan_rule`，用正则识别参数与「建 N 个」，不联网也能建模：
+
+```powershell
+.venv\Scripts\python.exe chat_agent.py --no-llm --script "L=300，D=60，轴距 250，臂厚 12，建个模型"
 ```

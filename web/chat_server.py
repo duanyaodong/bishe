@@ -115,8 +115,9 @@ class H(BaseHTTPRequestHandler):
                 "能给哪些参数？",
                 "轴距 250，臂厚 6，臂宽不超过 20，采 150 个",
                 "前段 0.6，尾段 0.3",
-                "把轴距改成 260，再跑 30 个",
-                "开始建模", "做多目标优化"]})
+                "L=300，D=60，轴距 250，臂厚 12，建个模型",
+                "把上一批样本建 5 个",
+                "做多目标优化"]})
         elif self.path.startswith("/api/state"):
             self._json({"state": AGENT.state, "n": AGENT.n,
                         "last": (AGENT.last or {}).get("samples")})

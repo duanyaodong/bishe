@@ -19,9 +19,12 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
+import io
 import json
 import os
 import sys
+import time
 from typing import Dict, List, Optional
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -62,8 +65,35 @@ TOOLS = [
         "description": "查看上一轮采样结果（交付数、判定数、池内合格率、分区、CSV 路径）。",
         "parameters": {"type": "object", "properties": {}}}},
     {"type": "function", "function": {
+        "name": "build_model",
+        "description": "按一组参数生成**单个** CAD 模型（STEP，可选 STL），并返回质量、包围盒、"
+                       "体积和 13 条几何约束判定。单个约 3~6 秒。"
+                       "用户给了具体参数并说『建个模型 / 画出来 / 生成 CAD』时用它；"
+                       "参数只传用户提到的，没提的由程序用默认值补齐。",
+        "parameters": {"type": "object", "properties": {
+            "L": {"type": "number", "description": "机身长度 mm"},
+            "D": {"type": "number", "description": "机身直径 mm"},
+            "wheelbase": {"type": "number", "description": "轴距 mm"},
+            "a_ratio": {"type": "number", "description": "前段比例 Ka"},
+            "c_ratio": {"type": "number", "description": "尾段比例 Kc"},
+            "n": {"type": "number", "description": "艏部形状指数 n"},
+            "arm_t": {"type": "number", "description": "机臂厚度 mm"},
+            "arm_w": {"type": "number", "description": "机臂宽度 mm"},
+            "export_stl": {"type": "boolean", "description": "是否同时导出 STL（默认 false，只出 STEP）"}},
+            "required": []}}},
+    {"type": "function", "function": {
         "name": "start_modeling",
-        "description": "进入批量建模阶段（当前未接入，会返回缺什么）。",
+        "description": "批量建模：把一份 samples.csv 逐行建成三维模型（每行用自己的 L/D/wheelbase）。"
+                       "默认只建前 5 个（单个约 4 秒，不要一次建太多）；"
+                       "用户明确说『全量/都建』时才传更大的 limit。不传 csv 就用上一轮采样的样本。",
+        "parameters": {"type": "object", "properties": {
+            "csv": {"type": "string", "description": "samples.csv 路径（可省，默认上一轮采样结果）"},
+            "limit": {"type": "integer", "minimum": 1, "maximum": 50,
+                      "description": "建几个（默认 5，上限 50）"}},
+            "required": []}}},
+    {"type": "function", "function": {
+        "name": "get_last_model",
+        "description": "查看上一次建模的结果（成功/失败数、质量范围、产物目录）。",
         "parameters": {"type": "object", "properties": {}}}},
     {"type": "function", "function": {
         "name": "run_optimization",
@@ -85,9 +115,17 @@ AGENT_GUIDE = """你是穿越机设计流程的**调度智能体**。你可以�
 3. 用户要采样/给参数要求出样本 → 调 run_sampling（new 参数会自动与已记录参数合并；
    用户说"清空/重新开始"时，先把 fixed/ranges 都传空并在回答里说明已重置）。
 4. 用户问"上一批结果/采了多少" → 调 get_last_result。
-5. 用户说建模/优化 → 调 start_modeling / run_optimization，把返回的说明转述给他。
-6. 工具返回的数字就是唯一事实，**不要修改或编造**；工具失败时如实说明原因。
-7. 回答用中文，简短（3~6 行），必要时列要点。
+5. 用户给了参数并说"建模/画个模型/CAD/生成模型" → 调 build_model，只传他说的参数
+   （没说的别编，程序会用默认值补齐）。
+6. 用户说"把样本建出来/批量建模/建 N 个" → 调 start_modeling（不传 csv 就用上一批采样）。
+   建模慢（单个 3~6 秒）：用户没说数量就只建 5 个，并告诉他"默认先建前 5 个，要全量再说一声"。
+7. 用户问"模型建好了吗/上次建了多少" → 调 get_last_model。
+8. 用户说优化 → 调 run_optimization，把返回的说明转述给他。
+9. 工具返回的数字就是唯一事实，**不要修改或编造**；工具失败时如实说明原因
+   （建模常见失败：轴距不够导致桨叶相撞、参数越界）。
+10. 产物路径（files / out_dir / csv）要**原样引用**，不要自己改写或截断目录。
+11. 上面的采样规则只约束 run_sampling 的取值；建模/优化按本说明做。
+12. 回答用中文，简短（3~6 行），必要时列要点。
 """
 
 HELP = """可用参数（8 个，全部可选，给几个都行）：
@@ -96,13 +134,17 @@ HELP = """可用参数（8 个，全部可选，给几个都行）：
   c_ratio 尾段比例系数 Kc 0.15~0.30   n 尾部形状指数 1.5~3.0
   arm_t 机臂厚度 3~15 mm       arm_w 机臂宽度 15~27 mm
 
-可以直接说人话，例如：
-  「前段 0.6，尾段 0.3」            → 判参数矛盾
+  ── 采样 ──
   「轴距 250，臂厚 6，臂宽不超过 20，采 150 个」
   「把轴距改成 260，再跑一次」
-  「现在开始建模」/「做多目标优化」
+  ── 建模（CAD）──
+  「L=300，D=60，轴距 250，臂厚 12，建个模型」   → 出单个 STEP + 质量/包围盒/约束判定
+  「把上一批样本建 5 个」                          → 批量建模（每行用自己的几何）
+  「刚才那个模型建好了吗」                        → 查上次建模结果
+  ── 优化 ──
+  「做多目标优化」
 
-命令：/help  /params  /reset  /state  /quit
+命令：/help  /params  /state  /reset  /quit
 """
 
 SYSTEM = """你是穿越机设计流程的调度助手。用户用自然语言提需求，你要判断他这一轮想干什么，
@@ -111,7 +153,7 @@ SYSTEM = """你是穿越机设计流程的调度助手。用户用自然语言�
 可用动作（action）：
 - "reply"     只是聊天/问答/解释，不跑流程
 - "sample"    要做采样（用户给了参数，或说"开始采样/再跑一次/采 N 个"）
-- "model"     要做批量建模（CAD/几何）
+- "model"     要做建模（CAD/几何）：给了参数就是建**单个**模型；说"建 N 个/批量"就批量
 - "optimize"  要做多目标优化
 
 8 个设计变量（只能用这些键名，数值型）：
@@ -124,14 +166,15 @@ SYSTEM = """你是穿越机设计流程的调度助手。用户用自然语言�
 2. 用户说"改成/换成 X" → 用新值覆盖同名的旧值；其余旧参数保留。
 3. 用户说"清空/重新开始/重置" → "reset": true。
 4. 用户没明确要几个样本 → "n_samples": null（程序默认 150）。
-5. 用户问"能给哪些参数"这类问题 → action="reply"，并在 "text" 里回答（可只写一句，程序会附参数表）。
-6. "text" 永远填：给用户看的自然语言摘要（一句）。
-7. 不要自己算约束、不要编造采样结果——那是程序的活。
+5. 用户要批量建模并说了个数 → "n_models": N；只说"建个模型" → "n_models": null（单模型）。
+6. 用户问"能给哪些参数"这类问题 → action="reply"，并在 "text" 里回答（可只写一句，程序会附参数表）。
+7. "text" 永远填：给用户看的自然语言摘要（一句）。
+8. 不要自己算约束、不要编造结果——那是程序的活。
 
 输出示例：
-{{"action": "sample", "text": "按轴距250、臂厚6采60个样本",
-  "fixed": {{"wheelbase": 250, "arm_t": 6}}, "ranges": {{"arm_w": [15, 20]}},
-  "n_samples": 150, "reset": false}}
+{{"action": "model", "text": "按 L=300、D=60、轴距 250 建一个模型",
+  "fixed": {{"L": 300, "D": 60, "wheelbase": 250}}, "ranges": {{}},
+  "n_samples": null, "n_models": null, "reset": false}}
 """
 
 
@@ -145,6 +188,8 @@ class Agent:
         self.state: Dict[str, Dict] = {"fixed": {}, "ranges": {}}
         self.n = 150
         self.last: Optional[Dict] = None
+        self.last_model: Optional[Dict] = None
+        self._model_seq = 0
         self.history: List[Dict[str, str]] = []
         self.verbose = False
         os.makedirs(self.out_root, exist_ok=True)
@@ -185,8 +230,11 @@ class Agent:
         if any(k in text for k in ("哪些参数", "什么参数", "可以给", "参数有哪些",
                                    "能输入", "支持哪些")):
             return {"action": "reply", "text": HELP}
-        if any(k in text for k in ("建模", "CAD", "画图", "三维模型")):
-            return {"action": "model", "text": "开始建模", "reset": reset}
+        if _re.search(r"建模|CAD|画图|三维模型|模型|建\s*\d+\s*个", text):
+            m2 = _re.search(r"建\s*(\d+)\s*个|(\d+)\s*个模型", text)
+            n_models = int(m2.group(1) or m2.group(2)) if m2 else None
+            return {"action": "model", "text": "开始建模", "fixed": p["fixed"],
+                    "ranges": p["ranges"], "n_models": n_models, "reset": reset}
         if any(k in text for k in ("优化", "Pareto", "帕累托")):
             return {"action": "optimize", "text": "开始多目标优化", "reset": reset}
         if (p["fixed"] or p["ranges"] or n
@@ -249,12 +297,152 @@ class Agent:
             lines.append("   提示（不判错）：" + "；".join(b["msg"] for b in r["out_of_range"]))
         return "\n".join(lines)
 
-    def model_stage(self) -> str:
-        return ("🛠 建模脚本已支持 8 个设计变量逐行驱动，但还没接进这条对话链路。\n"
-                "   现状：aircraft.py 的 build_from_csv() 已按每行自己的 L/D/wheelbase 建模"
-                "（2026-12-01 修复）；缺的是把样例结果回显给对话。\n"
-                "   接口已约定：输入 samples.csv（8 变量）→ 输出 cases/*.step + params.json + manifest.json。\n"
-                "   命令行可用：python aircraft.py --from-csv <samples.csv> --out out\\cases")
+    # ---------------------------------------------------------------- 建模（CAD）
+    def _model_dir(self, tag: str = "model") -> str:
+        """给这一轮建模开一个不重名的输出目录。"""
+        self._model_seq += 1
+        name = time.strftime("%Y%m%d-%H%M%S") + f"-{self._model_seq:02d}"
+        d = os.path.join(self.out_root, tag, name)
+        os.makedirs(d, exist_ok=True)
+        return d
+
+    @staticmethod
+    def _rel(path: str) -> str:
+        try:
+            return os.path.relpath(path, ROOT).replace("\\", "/")
+        except Exception:
+            return path
+
+    def _judge(self, design: Dict) -> Dict:
+        """用 geom_guard 判 13 条几何约束（与采样阶段同一个事实源）。"""
+        try:
+            import geom_guard as gg
+            rep = gg.judge(dict(design))
+            return {"verdict": rep["verdict"], "fail_tags": rep["fail_tags"],
+                    "margin": rep["margin"], "margin_tag": rep["margin_tag"]}
+        except Exception as e:
+            return {"verdict": "UNKNOWN", "error": f"{type(e).__name__}: {e}"}
+
+    def build_one(self, params: Dict, export_stl: bool = False) -> Dict:
+        """按一组参数建**单个**模型，返回结构化结果（数字都由程序算）。"""
+        import aircraft
+        import cadquery as cq
+        kw = {k: float(v) for k, v in params.items()
+              if k in aircraft.DESIGN_VARS
+              and isinstance(v, (int, float)) and not isinstance(v, bool)}
+        try:
+            p = aircraft.make_params(**kw)
+            parts = aircraft.build_parts(p)
+            assy = aircraft.build_assembly(p, parts)
+            info = aircraft.summary(p, parts, assy)
+        except Exception as e:
+            return {"ok": False, "error": f"{type(e).__name__}: {e}", "params": kw}
+
+        out = self._model_dir("model")
+        stem = os.path.join(out, "aircraft")
+        files = [f"{stem}.step"]
+        try:
+            cq.exporters.export(assy, files[0])
+            if export_stl:
+                stl = f"{stem}.stl"
+                cq.exporters.export(assy, stl, tolerance=0.1)
+                files.append(stl)
+        except Exception as e:
+            return {"ok": False, "error": f"导出失败：{type(e).__name__}: {e}"}
+
+        # 建过的参数记进状态：下一轮说"把轴距改成 X 再建"能接上
+        self.state["fixed"].update(kw)
+        res = {"ok": True, "design": info["design"], "mass_g": info["mass_g"],
+               "bbox_mm": info["bbox_mm"], "volume_mm3": info["volume_mm3"],
+               "body": info["body"], "frame": info["frame"],
+               "constraints": self._judge(info["design"]),
+               "files": [self._rel(f) for f in files],
+               "out_dir": self._rel(out)}
+        self.last_model = {"kind": "single", **res}
+        return res
+
+    def fmt_model(self, r: Dict) -> str:
+        if not r.get("ok"):
+            return f"❌ 建模失败：{r.get('error')}"
+        d, c = r["design"], r.get("constraints") or {}
+        extra = ""
+        if c.get("margin") is not None:
+            extra = f"（margin {c['margin']:.3f}，最紧 {c.get('margin_tag')}）"
+        if c.get("fail_tags"):
+            extra += "　不满足：" + ", ".join(c["fail_tags"])
+        return "\n".join([
+            f"✅ 模型已生成：L={d['L']:g} D={d['D']:g} 轴距={d['wheelbase']:g} "
+            f"Ka={d['a_ratio']:g} Kc={d['c_ratio']:g} n={d['n']:g} "
+            f"arm_t={d['arm_t']:g} arm_w={d['arm_w']:g}",
+            f"   质量 {r['mass_g']:.1f} g   包围盒 "
+            + " × ".join(f"{v:g}" for v in r["bbox_mm"]) + " mm",
+            f"   约束判定：{c.get('verdict')}{extra}",
+            "   文件：" + "  ".join(r["files"]),
+        ])
+
+    def start_modeling(self, csv_path: str = None, limit: int = 5) -> Dict:
+        """批量建模：逐行读 CSV，每行用自己的 L/D/wheelbase。"""
+        import aircraft
+        csv_path = csv_path or ((self.last or {}).get("samples") or {}).get("csv")
+        if csv_path and not os.path.isabs(csv_path):
+            csv_path = os.path.join(ROOT, csv_path)
+        if not csv_path or not os.path.exists(csv_path):
+            return {"ok": False,
+                    "error": "找不到样本 CSV：先采一轮样本，或把 samples.csv 路径传给我"}
+        limit = max(1, min(50, int(limit or 5)))
+        out = self._model_dir("model_batch")
+        args = argparse.Namespace(from_csv=csv_path, L=None, D=None, wheelbase=None,
+                                  prop_d=aircraft.PROP_D, gap=aircraft.MIN_GAP,
+                                  limit=limit, resume=False, out=out)
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):      # build_from_csv 的进度输出不要刷屏
+            aircraft.build_from_csv(args)
+        with open(os.path.join(out, "manifest.json"), encoding="utf-8") as fh:
+            man = json.load(fh)
+        ok_cases = [c for c in man["cases"] if c.get("ok")]
+        bad = [c for c in man["cases"] if not c.get("ok")]
+        res = {"ok": bool(ok_cases), "csv": self._rel(csv_path),
+               "out_dir": self._rel(out),
+               "n_ok": man["n_ok"], "n_fail": man["n_fail"],
+               "elapsed_s": man["elapsed_s"],
+               "mass_range_g": ([round(min(c["mass_g"] for c in ok_cases), 1),
+                                 round(max(c["mass_g"] for c in ok_cases), 1)]
+                                if ok_cases else None),
+               "bbox_L_range_mm": ([round(min(c["bbox_mm"][0] for c in ok_cases), 1),
+                                    round(max(c["bbox_mm"][0] for c in ok_cases), 1)]
+                                   if ok_cases else None),
+               "errors": [str(c.get("error"))[:120] for c in bad[:3]],
+               "manifest": self._rel(os.path.join(out, "manifest.json"))}
+        if not res["ok"]:
+            res["error"] = (bad[0]["error"] if bad else "没有可建的样本")
+        self.last_model = {"kind": "batch", **res}
+        return res
+
+    def fmt_batch(self, r: Dict) -> str:
+        if not r.get("ok"):
+            return f"❌ 批量建模失败：{r.get('error')}"
+        lines = [f"✅ 批量建模完成：成功 {r['n_ok']}，失败 {r['n_fail']}，"
+                 f"用时 {r['elapsed_s']} s"]
+        if r.get("mass_range_g"):
+            lines.append(f"   质量范围 {r['mass_range_g'][0]:g}~{r['mass_range_g'][1]:g} g，"
+                         f"包围盒长 {r['bbox_L_range_mm'][0]:g}~{r['bbox_L_range_mm'][1]:g} mm")
+        if r.get("errors"):
+            lines.append("   失败原因：" + "；".join(str(e)[:60] for e in r["errors"]))
+        lines.append(f"   产物：{r['out_dir']}/（每例 STEP + params.json，索引 manifest.json）")
+        return "\n".join(lines)
+
+    def _turn_model(self, plan: Dict) -> str:
+        """JSON 协议模式下的建模动作：有数量→批量；有定值→单模型。"""
+        n_models = plan.get("n_models")
+        if n_models:
+            return self.fmt_batch(self.start_modeling(limit=int(n_models)))
+        if self.state["fixed"]:
+            return self.fmt_model(self.build_one(dict(self.state["fixed"])))
+        if self.state["ranges"]:
+            return ("❌ 区间没法确定一个具体模型；把要建的那组值给成定值"
+                    "（例如「L=300，D=60，arm_w=18，建个模型」）。")
+        return ("要建模的话，给我一组参数（例如「L=300，D=60，轴距 250，臂厚 12，建个模型」），"
+                "或者说「把上一批样本建 5 个」批量建。")
 
     def optimize_stage(self) -> str:
         return ("🎯 多目标优化阶段还没有接入这条对话链路。\n"
@@ -301,11 +489,25 @@ class Agent:
                 return {"ok": True, **{k: s.get(k) for k in
                                        ("delivered", "judged", "efficiency",
                                         "margin_median", "zones", "csv")}}
+            if name == "build_model":
+                import aircraft
+                got = {k: args[k] for k in aircraft.DESIGN_VARS
+                       if isinstance(args.get(k), (int, float))
+                       and not isinstance(args.get(k), bool)}
+                merged = self._combined(got, None)
+                return self.build_one(merged["fixed"], bool(args.get("export_stl")))
             if name == "start_modeling":
-                return {"ok": False, "stage": "modeling",
-                        "missing": ["把 build_from_csv 接成对话工具（脚本本身已支持逐行 8 变量）",
-                                    "对话侧回显：成功/失败数、质量、包围盒、产物路径"],
-                        "message": self.model_stage()}
+                return self.start_modeling(args.get("csv"),
+                                           int(args.get("limit") or 5))
+            if name == "get_last_model":
+                lm = self.last_model
+                if not lm:
+                    return {"ok": False, "error": "还没有建模过"}
+                keys = ("kind", "design", "mass_g", "bbox_mm", "constraints",
+                        "n_ok", "n_fail", "mass_range_g", "bbox_L_range_mm",
+                        "out_dir", "files", "elapsed_s", "csv")
+                return {"ok": True, **{k: lm.get(k) for k in keys
+                                       if lm.get(k) is not None}}
             if name == "run_optimization":
                 return {"ok": False, "stage": "optimize",
                         "missing": ["批量有限元产出 mass/u/σ（fea_results.csv）",
@@ -393,15 +595,21 @@ class Agent:
         if text == "/help":
             return HELP
         if text == "/state":
-            return ("当前参数：" + json.dumps(self.state, ensure_ascii=False)
-                    + f"\n样本数：{self.n}"
-                    + (f"\n上批结果：{self.last['samples']}" if self.last else ""))
+            out = ("当前参数：" + json.dumps(self.state, ensure_ascii=False)
+                   + f"\n样本数：{self.n}"
+                   + (f"\n上批采样：{self.last['samples']}" if self.last else ""))
+            if self.last_model:
+                out += (f"\n上次建模：{self.last_model.get('kind')}"
+                        f" n_ok={self.last_model.get('n_ok')}"
+                        f" out={self.last_model.get('out_dir')}")
+            return out
         if text == "/params":
             return HELP
         if text == "/reset":
             self.state = {"fixed": {}, "ranges": {}}
             self.last = None
-            return "已清空参数。"
+            self.last_model = None
+            return "已清空参数与上次结果。"
         if self.tool_calling and not self.no_llm:
             return self.turn_agent(text)
         plan = self.plan(text)
@@ -412,7 +620,8 @@ class Agent:
             out = self.sample()
             return (head + "\n" + out) if head else out
         if act == "model":
-            return (head + "\n" + self.model_stage()) if head else self.model_stage()
+            out = self._turn_model(plan)
+            return (head + "\n" + out) if head else out
         if act == "optimize":
             return (head + "\n" + self.optimize_stage()) if head else self.optimize_stage()
         return self.reply(head, text)
