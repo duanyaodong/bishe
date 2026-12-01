@@ -281,6 +281,7 @@ $env:LLM_API_KEY = (Get-Content rag\llm_key.txt -Raw).Trim()
 | action | 程序做什么 |
 |---|---|
 | `reply` | 直接回显；若问「有哪些参数」则附参数表 |
+| `check` | 只做定值自检（13 条约束三态判定，不采样），返回违反项、代入值、要求、差多少、修改建议 |
 | `sample` | 合并参数 → `sample_from_nl.run(pipeline="main")`（收缩域+三区配额）→ 回显交付数 / 池内合格率 / margin / 分区 / CSV |
 | `model` | 8 个参数给全 → 建**单个**模型；只给一部分 → 这几个当定值，其余在上下限内**采样补齐**后建模（默认 5 个），不补默认值 |
 | `optimize` | 报「未接入」+ 前置条件（需要有限元产出的 mass/u/σ） |
@@ -305,7 +306,7 @@ $env:LLM_API_KEY = (Get-Content rag\llm_key.txt -Raw).Trim()
 
 | 工具 | 作用 | 内部实现 |
 |---|---|---|
-| `check_parameters` | 只判参数是否矛盾（不采样） | `sample_from_nl.check_direct` |
+| `check_parameters` | 只判参数是否矛盾（不采样），返回违反项 + 差值 + 修改建议 | `sample_from_nl.check_direct` + `violation_hints` |
 | `run_sampling` | 采 n 个样本 | `sample_from_nl.run`（含自检 → 可行域探测 → 采样） |
 | `get_parameter_spec` | 列出可输入参数 | 变量表 |
 | `get_last_result` | 查上一批采样结果 | 内存里的 `last` |
@@ -332,6 +333,18 @@ $env:LLM_API_KEY = (Get-Content rag\llm_key.txt -Raw).Trim()
   不另写补齐器、不做默认值填补。
 - 这样后续「批量有限元 → 代理模型 → 多目标优化」里，定值维可以固定成零宽边界，
   最优解只落在被采样的那几维上——这正是采样的意义。
+
+**标准流程**（用户给出参数后，LLM 必须按这个顺序调工具）：
+
+```
+① check_parameters  只判定值本身是否矛盾（13 条约束三态判定，不采样）
+     ├─ VIOLATED → 直接报错停下：约束中文名 + 代入值 + 要求 + 差多少 + 1~2 条修改建议
+     └─ OK / UNDECIDED → ②
+② run_sampling      用户给的参数当定值，其余当变量在上下限内采样（默认 150）
+     └─ INFEASIBLE → 报错停下（附失败标签分布与放宽建议）
+③ start_modeling    用返回的 CSV 批量建模（默认前 5 个）
+④ 例外：8 个参数全给且只要一个模型 → 直接 build_model
+```
 
 **一轮的循环**（`chat_agent.turn_agent`）：
 

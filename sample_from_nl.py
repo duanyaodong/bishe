@@ -70,6 +70,37 @@ CN = {"L": "机身长度 mm", "D": "机身宽度/直径 mm", "wheelbase": "轴�
 TAG_CN = {c.tag: c.tag_cn for c in guard.CONSTRAINTS}
 TAG_DOC = {c.tag: c.formula_doc for c in guard.CONSTRAINTS}
 
+# 违反某条约束时，往哪个方向改最容易救活（只给方向，不自动改用户的定值）
+TAG_HINT = {
+    "PROP_BODY_GAP": "桨-机身间隙不足：增大 wheelbase，或减小 D",
+    "ADJ_PROP_GAP": "相邻桨太近：增大 wheelbase",
+    "ARM_W_MOTOR": "臂宽超过电机直径：减小 arm_w",
+    "ARM_W_TOO_NARROW": "臂宽小于电机半径：增大 arm_w",
+    "ARM_W_BODY_RADIUS": "臂宽超过机身半径：减小 arm_w 或增大 D",
+    "KA_KC_TOO_SMALL": "Ka+Kc 太小（等直段过长）：增大 a_ratio 或 c_ratio",
+    "KA_KC_TOO_LARGE": "Ka+Kc 太大：减小 a_ratio 或 c_ratio",
+    "SLENDER_TOO_LOW": "机身太短粗：增大 L 或减小 D",
+    "SLENDER_TOO_HIGH": "机身太细长：减小 L 或增大 D",
+    "ARM_T_TOO_THICK": "臂厚超过安装高度：减小 arm_t",
+    "FC_SPACE": "飞控空间不足：增大 D",
+    "BATT_AXIAL": "电池舱轴向不足：减小 arm_t，或增大 L / 减小 Ka+Kc",
+    "BATT_RADIAL": "电池舱直径不足：增大 D",
+}
+
+
+def violation_hints(violated) -> list:
+    """把违反项翻译成可执行建议（方向 + 当前差多少）。"""
+    out = []
+    for v in violated or []:
+        msg = TAG_HINT.get(v.get("tag"))
+        if not msg:
+            continue
+        slack = v.get("slack")
+        if slack is not None:
+            msg += f"（当前差 {abs(float(slack)):g}）"
+        out.append({"tag": v.get("tag"), "msg": msg})
+    return out
+
 # 工程优值区（rule.md §5.4 的默认先验，仅用于给样本贴 zone 标签，不参与判定）
 GOOD_RANGES = {"L_over_D": (4.5, 5.5), "arm_w_over_arm_t": (1.5, 2.0),
                "Ka_plus_Kc": (0.42, 0.58)}
@@ -133,8 +164,8 @@ _ALIAS = {
     "尾段长度比例系数": "c_ratio", "尾部长度比例系数": "c_ratio",
     "尾段比例系数": "c_ratio", "尾段比例": "c_ratio", "尾部比例": "c_ratio",
     "尾段": "c_ratio", "尾部": "c_ratio",
-    "首段": "a_ratio",
-    "kc": "c_ratio", "c_ratio": "c_ratio",
+    "首段": "a_ratio", "前段": "a_ratio", "Ka": "a_ratio", "KA": "a_ratio",
+    "kc": "c_ratio", "Kc": "c_ratio", "KC": "c_ratio", "c_ratio": "c_ratio",
     "尾部形状指数": "n", "形状指数": "n", "n": "n",
     "机臂厚度": "arm_t", "机臂厚": "arm_t", "臂厚": "arm_t", "arm_t": "arm_t",
     "机臂宽度": "arm_w", "机臂宽": "arm_w", "臂宽": "arm_w", "arm_w": "arm_w",
@@ -767,7 +798,9 @@ def run(text: str = "", raw_json: Optional[Dict] = None, n: Optional[int] = None
         if oor:
             msg += "\n提示：" + oor_note
         result.update({"ok": direct["verdict"] != "VIOLATED",
-                       "direct_only": True, "message": msg})
+                       "direct_only": True,
+                       "hints": violation_hints(direct["violated"]),
+                       "message": msg})
         _dump(result, out_dir, quiet, write_csv=False)
         return result
 
@@ -779,8 +812,10 @@ def run(text: str = "", raw_json: Optional[Dict] = None, n: Optional[int] = None
                        "fixed": fixed,
                        "violations": [{"tag": v["tag"], "tag_cn": v["tag_cn"],
                                        "lhs": v["lhs"], "rhs": v["rhs"],
+                                       "slack": v["slack"],
                                        "expr": v["expr"], "formula": v["formula"]}
                                       for v in direct["violated"]],
+                       "hints": violation_hints(direct["violated"]),
                        "message": msg})
         _dump(result, out_dir, quiet)
         return result

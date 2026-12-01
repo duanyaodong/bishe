@@ -42,7 +42,8 @@ TOOLS = [
     {"type": "function", "function": {
         "name": "check_parameters",
         "description": "只做参数自检：判断用户给定的定值/区间之间是否互相矛盾（不采样）。"
-                       "如果用户问『这样行不行 / 会不会冲突』就用它。",
+                       "返回违反的约束、代入值、要求、差多少和修改建议。"
+                       "**用户给出参数后先调它**：VIOLATED 就报错停下，通过再采样。",
         "parameters": {"type": "object", "properties": {
             "fixed": {"type": "object", "description": "定值，如 {\"wheelbase\":250,\"arm_t\":6}"},
             "ranges": {"type": "object", "description": "区间，如 {\"arm_w\":[15,20]}"}},
@@ -107,25 +108,25 @@ AGENT_GUIDE = """你是穿越机设计流程的**调度智能体**。你可以�
 当前已记录参数：{state}
 默认样本数：{n}
 
-工作规则：
-1. 用户问"能输入什么/有哪些参数" → 调 get_parameter_spec。
-2. 用户给了一组参数并问"行不行/冲不冲突" → 调 check_parameters。
-3. 用户要采样/给参数要求出样本 → 调 run_sampling（new 参数会自动与已记录参数合并；
-   用户说"清空/重新开始"时，先把 fixed/ranges 都传空并在回答里说明已重置）。
-4. 用户问"上一批结果/采了多少" → 调 get_last_result。
-5. 用户给了**部分**参数并说"建模/画个模型/CAD/生成模型" → **先调 run_sampling**
-   （他给的当定值，其余在上下限内采样补齐；默认 150 个，他说数量就传 n_samples），
-   再拿返回的 CSV 调 **start_modeling** 批量建模。**不要**凭空补参数或让程序补默认值。
-6. 用户把 8 个参数都给全了 → 直接调 build_model，只建单个模型。
-7. 用户说"把样本建出来/批量建模/建 N 个" → 调 start_modeling（不传 csv 就用上一批采样）。
-   建模慢（单个 3~6 秒）：用户没说数量就只建 5 个，并告诉他"默认先建前 5 个，要全量再说一声"。
-8. 用户问"模型建好了吗/上次建了多少" → 调 get_last_model。
-9. 用户说优化 → 调 run_optimization，把返回的说明转述给他。
-10. 工具返回的数字就是唯一事实，**不要修改或编造**；工具失败时如实说明原因
-    （建模常见失败：轴距不够导致桨叶相撞、参数越界、采样没有可行解）。
-11. 产物路径（files / out_dir / csv）要**原样引用**，不要自己改写或截断目录。
-12. 上面的采样规则只约束 run_sampling 的取值；建模/优化按本说明做。
-13. 回答用中文，简短（3~6 行），必要时列要点。
+用户给出参数后的**标准流程（必须按顺序执行）**：
+1. **先 check_parameters**：判断"用户给的这些值本身"是否违反 13 条几何约束（不采样）。
+   - verdict=VIOLATED → **直接报错并停下**：列出违反的约束（中文名）、代入值、要求、差多少，
+     再给 1~2 条修改建议（用返回的 hints）。**不要**采样、不要建模。
+   - verdict=OK / UNDECIDED（后者表示要看其余变量，属正常）→ 继续第 2 步。
+2. **run_sampling**：用户给的参数当**定值**，其余参数当**变量**在上下限内采样
+   （默认 150 个，他说数量就传 n_samples）。若返回 ok=false（INFEASIBLE 等），如实报错并停止。
+3. **start_modeling**：采样成功后，用返回的 csv 批量建模（默认前 5 个，他说"全量"再放大 limit）。
+4. 例外：用户把 8 个参数**全部给全**、且只要一个模型 → 直接 build_model（不必采样）。
+
+其它规则：
+5. 用户问"能输入什么/有哪些参数" → 调 get_parameter_spec。
+6. 用户问"上一批结果/采了多少" → 调 get_last_result；"模型建好了吗" → 调 get_last_model。
+7. 用户说优化 → 调 run_optimization，把返回的说明转述给他。
+8. 工具返回的数字就是唯一事实，**不要修改或编造**；工具失败时如实说明原因
+   （常见失败：定值自相矛盾、采样不可行、轴距不够导致桨叶相撞）。
+9. 产物路径（files / out_dir / csv）要**原样引用**，不要自己改写或截断目录。
+10. 不要凭空补参数、不要让程序补默认值——没给的参数只能由采样在上下限内产生。
+11. 回答用中文，简短（3~6 行），必要时列要点。
 """
 
 HELP = """可用参数（8 个，全部可选，给几个都行）：
@@ -134,6 +135,8 @@ HELP = """可用参数（8 个，全部可选，给几个都行）：
   c_ratio 尾段比例系数 Kc 0.15~0.30   n 尾部形状指数 1.5~3.0
   arm_t 机臂厚度 3~15 mm       arm_w 机臂宽度 15~27 mm
 
+  ── 参数自检（不采样）──
+  「前段 0.6，尾段 0.3，行不行」   → 只判定值是否矛盾；矛盾会列出约束和差值
   ── 采样 ──
   「轴距 250，臂厚 6，臂宽不超过 20，采 150 个」
   「把轴距改成 260，再跑一次」
@@ -153,6 +156,7 @@ SYSTEM = """你是穿越机设计流程的调度助手。用户用自然语言�
 
 可用动作（action）：
 - "reply"     只是聊天/问答/解释，不跑流程
+- "check"     只做定值自检（判断用户给的这几个值是否自相矛盾，不采样）
 - "sample"    要做采样（用户给了参数，或说"开始采样/再跑一次/采 N 个"）
 - "model"     要做建模（CAD/几何）：8 个参数给全→单个模型；只给一部分→先采样补齐再建模
 - "optimize"  要做多目标优化
@@ -169,9 +173,10 @@ SYSTEM = """你是穿越机设计流程的调度助手。用户用自然语言�
 4. 用户没明确要几个样本 → "n_samples": null（程序默认 150）。
 5. 用户要批量建模并说了个数 → "n_models": N；说"把样本建出来"但没说数量 → "n_models": 5；
    只说"建个模型" → "n_models": null（参数不全时先采样 150 个、默认建前 5 个；参数全给时只建 1 个）。
-6. 用户问"能给哪些参数"这类问题 → action="reply"，并在 "text" 里回答（可只写一句，程序会附参数表）。
-7. "text" 永远填：给用户看的自然语言摘要（一句）。
-8. 不要自己算约束、不要编造结果——那是程序的活。
+6. 用户给了参数并问"行不行/会不会矛盾/冲不冲突" → action="check"（只自检不采样）。
+7. 用户问"能给哪些参数"这类问题 → action="reply"，并在 "text" 里回答（可只写一句，程序会附参数表）。
+8. "text" 永远填：给用户看的自然语言摘要（一句）。
+9. 不要自己算约束、不要编造结果——那是程序的活。
 
 输出示例：
 {{"action": "model", "text": "按 L=300、D=60、轴距 250 建一个模型",
@@ -232,6 +237,9 @@ class Agent:
         if any(k in text for k in ("哪些参数", "什么参数", "可以给", "参数有哪些",
                                    "能输入", "支持哪些")):
             return {"action": "reply", "text": HELP}
+        if any(k in text for k in ("行不行", "冲不冲突", "会不会矛盾", "矛盾", "违反", "冲突")):
+            return {"action": "check", "text": "先判一下这组参数是否自相矛盾",
+                    "fixed": p["fixed"], "ranges": p["ranges"], "reset": reset}
         if _re.search(r"建模|CAD|画图|三维模型|模型|建\s*\d+\s*个|建出来", text):
             m2 = _re.search(r"建\s*(\d+)\s*个|(\d+)\s*个模型", text)
             n_models = int(m2.group(1) or m2.group(2)) if m2 else None
@@ -300,6 +308,33 @@ class Agent:
         if r.get("out_of_range"):
             lines.append("   提示（不判错）：" + "；".join(b["msg"] for b in r["out_of_range"]))
         return "\n".join(lines)
+
+    def check_only(self) -> str:
+        """只判定用户给定的值是否自相矛盾（不采样、不建模）。"""
+        if not self.state["fixed"] and not self.state["ranges"]:
+            return ("没有从这句话里识别出参数。离线模式只认「变量名 + 数字」"
+                    "（如 L=300、臂厚 12），带单位的自然语言请用云端模式。")
+        r = S.run(raw_json={"fixed": self.state["fixed"], "ranges": self.state["ranges"]},
+                  n=self.n, seed=1, out_dir=os.path.join(self.out_root, "check"),
+                  quiet=True, check_only=True)
+        dc = r.get("direct_check") or {}
+        bad = dc.get("violated") or []
+        if bad:
+            lines = [f"❌ 你给的参数自相矛盾：{len(bad)} 条约束被**定值本身**违反"
+                     "（与其余变量无关）"]
+            for v in bad[:4]:
+                diff = abs(float(v.get("slack") or 0))
+                lines.append(f"   · {v['tag_cn']}：{v['expr']}；要求 {v['formula']}"
+                             f"（差 {diff:g}）")
+            for h in (r.get("hints") or [])[:3]:
+                lines.append("   💡 " + h["msg"])
+            return "\n".join(lines)
+        msg = (f"✅ 定值自检通过：{len(dc.get('satisfied') or [])} 条只凭定值就满足，"
+               f"{len(dc.get('undecided') or [])} 条取决于其余变量（正常，交给采样）。")
+        oor = r.get("out_of_range") or []
+        if oor:
+            msg += "\n   提示（不判错）：" + "；".join(b["msg"] for b in oor)
+        return msg
 
     # ---------------------------------------------------------------- 建模（CAD）
     def _model_dir(self, tag: str = "model") -> str:
@@ -528,7 +563,8 @@ class Agent:
                 missing = [k for k in aircraft.DESIGN_VARS if k not in merged]
                 if missing:      # 参数不全：先采样补齐，绝不补默认值
                     return {"ok": False, "missing": missing,
-                            "hint": "参数不全：先调 run_sampling（定值固定、其余在上下限内采样），"
+                            "hint": "参数不全：先调 check_parameters 判断值本身是否矛盾；"
+                                    "通过后调 run_sampling（定值固定、其余在上下限内采样），"
                                     "再用返回的 CSV 调 start_modeling 批量建模"}
                 return self.build_one(merged, bool(args.get("export_stl")))
             if name == "start_modeling":
@@ -557,10 +593,11 @@ class Agent:
                     return {"ok": dc["verdict"] != "VIOLATED",
                             "verdict": dc["verdict"],
                             "fixed": merged["fixed"],
-                            "violations": [{"tag": v["tag"], "tag_cn": v["tag_cn"],
-                                            "expr": v["expr"],
-                                            "requirement": v["formula"]}
+                            "violations": [{k: v.get(k) for k in
+                                            ("tag", "tag_cn", "expr", "formula",
+                                             "lhs", "rhs", "slack")}
                                            for v in dc["violated"]],
+                            "hints": S.violation_hints(dc["violated"]),
                             "undecided_count": len(dc["undecided"]),
                             "message": S._direct_message(dc, merged["fixed"]).replace("**", "")}
                 if args.get("n_samples"):
@@ -573,8 +610,10 @@ class Agent:
                 if not r.get("ok"):
                     return {"ok": False, "reason": r.get("reason"),
                             "violations": [{k: v.get(k) for k in
-                                            ("tag", "tag_cn", "expr")}
+                                            ("tag", "tag_cn", "expr", "formula",
+                                             "lhs", "rhs", "slack")}
                                            for v in (r.get("violations") or [])][:4],
+                            "hints": r.get("hints") or [],
                             "message": (r.get("message") or "")[:500]}
                 self.state = merged
                 s = r["samples"]
@@ -652,6 +691,9 @@ class Agent:
         self._merge(plan)
         act = plan.get("action")
         head = (plan.get("text") or "").strip()
+        if act == "check":
+            out = self.check_only()
+            return (head + "\n" + out) if head else out
         if act == "sample":
             out = self.sample()
             return (head + "\n" + out) if head else out
