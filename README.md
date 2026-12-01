@@ -20,7 +20,7 @@
 | `experiment3.py` | 四组消融（G1 全域 / G2 只收缩 / G3 只分区 / G4 收缩+分区） |
 | `calib_domain_vol.py` | 域体积标定（0.55%~10%） |
 | `fea/` | PyMAPDL 批量静力分析脚本 |
-| `docs/` | 设计与方法文档（`nl_sampling.md`、`knowledge_base.md`） |
+| `docs/` | 设计与方法文档（`nl_sampling.md`、`git_workflow.md`） |
 
 ## 环境
 

@@ -309,7 +309,7 @@ $env:LLM_API_KEY = (Get-Content rag\llm_key.txt -Raw).Trim()
 | `run_sampling` | 采 n 个样本 | `sample_from_nl.run`（含自检 → 可行域探测 → 采样） |
 | `get_parameter_spec` | 列出可输入参数 | 变量表 |
 | `get_last_result` | 查上一批采样结果 | 内存里的 `last` |
-| `build_model` | **建模**：8 个参数给全 → 单个模型；只给一部分 → 定值固定、其余在上下限内采样补齐后逐行建模（默认 5 个） | `aircraft.make_params/build_parts/summary` + `geom_guard.judge`；不全时走 `_fill_samples`（LHS + 约束过滤） |
+| `build_model` | **单模型**：8 个参数必须给全；不全时只返回缺失清单，由 LLM 先调 `run_sampling` | `aircraft.make_params/build_parts/summary` + `geom_guard.judge` |
 | `start_modeling` | **批量建模**：逐行读 samples.csv，每行用自己的 L/D/wheelbase | `aircraft.build_from_csv`（默认只建前 5 个，上限 50） |
 | `get_last_model` | 查上次建模结果（成功/失败数、质量范围、产物目录） | 内存里的 `last_model` |
 | `run_optimization` | 优化阶段状态 | 返回 `missing` 清单（未接入） |
@@ -326,8 +326,10 @@ $env:LLM_API_KEY = (Get-Content rag\llm_key.txt -Raw).Trim()
 - 上下限也**只有一个来源**：采样阶段的 `doe.BOUNDS`（= 第一知识库宽边界）。
   建模模块不再自带区间——曾经自带 `arm_t∈[10,20]`、`n≤2.5`，和采样边界 drift 过，
   导致采样域里的样本建不出来。
-- 用户只给几个参数时，这几个当**定值**，其余由 `_fill_samples` 在 `doe.BOUNDS` 内
-  做 LHS 撒点、用 `geom_guard` 过滤 13 条约束，凑够 n 个可行样本后逐行建模。
+- 用户只给几个参数时，这几个当**定值**，其余**直接复用采样阶段入口**
+  （`sample_from_nl.run`，与 `run_sampling` 同一个函数：G4 主流程；没有 LLM 时
+  自动回退到切片采样），得到 `samples.csv` 后再用 `start_modeling` 逐行建模。
+  不另写补齐器、不做默认值填补。
 - 这样后续「批量有限元 → 代理模型 → 多目标优化」里，定值维可以固定成零宽边界，
   最优解只落在被采样的那几维上——这正是采样的意义。
 

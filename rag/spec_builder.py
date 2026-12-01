@@ -4,8 +4,8 @@ spec_builder.py —— 从「用户部分输入」生成完整的设计变量规
 ================================================================================
 职责（对应工作流第一步）：
   1. 用户给出一个或多个变量（值 或 值+上下限），以用户为准
-  2. 其余变量由 LLM 依据 kb1_bounds 生成「取值范围 + 推荐初始值 + 理由」
-  3. **程序做硬校验**：格式、物理上下限、kb2 的几何/工艺/性能约束
+  2. 其余变量由 LLM 生成「取值范围 + 推荐初始值 + 理由」（上下限以 doe.BOUNDS 为准）
+  3. **程序做硬校验**：格式、物理上下限、几何/工艺/性能约束
   4. 不合格 → 把错误回喂 LLM 重新生成（最多 N 次）
   5. 输出 spec.json（可被 doe.py 直接消费）
 
@@ -31,8 +31,6 @@ import json
 import os
 import re
 import sys
-
-import yaml
 
 RAG = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(RAG)
@@ -66,52 +64,6 @@ VARS = {
 }
 BOUNDED = [k for k, v in VARS.items() if v["kind"] == "bounded"]
 FIXED = [k for k, v in VARS.items() if v["kind"] == "fixed"]
-
-
-# ---------------------------------------------------------------- 知识库提示
-def load_yaml(name):
-    with open(os.path.join(RAG, name), encoding="utf-8") as f:
-        return yaml.safe_load(f)
-
-
-def kb_hints(var, seen=None):
-    """取某变量相关的知识库条目，拼成给 LLM 的参考文本。
-
-    v1.1 改动（配合 kb1 的适用域声明）：
-      · 加入 applicable（适用条件）与 source（依据）—— 否则「文献来自水下」
-        这类前提根本到不了 LLM 眼前，模型会跨场景套用
-      · note 截断 220 → 400 字符，让「适用域提醒」不被腰斩
-      · seen 集合去重：同一 id 挂在多个变量上时只输出一次
-    """
-    try:
-        kb = load_yaml("kb1_bounds.yaml")
-    except Exception:
-        return ""
-    ids = VARS[var].get("kb", [])
-    lines = []
-    for it in kb.get("variables", []):
-        iid = it.get("id")
-        if iid not in ids:
-            continue
-        if seen is not None:
-            if iid in seen:
-                continue
-            seen.add(iid)
-        note = " ".join(str(it.get("note", "")).split())
-        app = " ".join(str(it.get("applicable", "")).split())
-        src = " ".join(str(it.get("source", "")).split())
-        block = [f"- [{iid}] {it.get('name')}"]
-        if it.get("range") is not None:
-            rng = it["range"]
-            block.append(f"  推荐区间：{rng}（推荐值 {it.get('recommend')}）")
-        if it.get("expr"):
-            block.append(f"  判据：{it['expr']}")
-        block.append(f"  适用：{app[:140]}")
-        block.append(f"  说明：{note[:400]}")
-        if src:
-            block.append(f"  依据：{src[:120]}")
-        lines.append("\n".join(block))
-    return "\n".join(lines)
 
 
 # ---------------------------------------------------------------- 输入解析
@@ -160,16 +112,16 @@ PROMPT_COMPLETE = """你是穿越机结构设计参数生成器。请为下面�
 需要你补全的参数（必须全部给出）：
 {missing}
 
-参考知识库（取值范围必须落在其中，除非有充分理由）：
+取值范围（必须落在宽边界内：a_ratio/c_ratio [0.15,0.30]、n [1.5,3.0]、arm_w [15,27]、arm_t [3,15]）：
 {hints}
 
 输出要求：只输出 JSON，不要任何解释。格式：
 {{
   "a_ratio": {{"range": [0.15, 0.30], "recommend": 0.225, "reason": "一句话"}},
   "c_ratio": {{"range": [0.15, 0.30], "recommend": 0.175, "reason": "一句话"}},
-  "n":       {{"range": [1.5, 2.5],  "recommend": 2.0,   "reason": "一句话"}},
+  "n":       {{"range": [1.5, 3.0],  "recommend": 2.0,   "reason": "一句话"}},
   "arm_w":   {{"range": [15, 27],    "recommend": 21.0,  "reason": "一句话"}},
-  "arm_t":   {{"range": [10, 20],    "recommend": 15.0,  "reason": "一句话"}}
+  "arm_t":   {{"range": [3, 15],     "recommend": 12.0,  "reason": "一句话"}}
 }}
 注意：range 必须是 [下界, 上界]，下界小于上界，recommend 必须落在 range 内。
 """
@@ -177,8 +129,7 @@ PROMPT_COMPLETE = """你是穿越机结构设计参数生成器。请为下面�
 
 def complete_with_llm(given, missing, model="deepseek-r1:7b", feedback=""):
     from llm_client import call_ollama, extract_json
-    seen = set()
-    hints = "\n".join(h for v in missing if (h := kb_hints(v, seen)))
+    hints = ""
     prompt = PROMPT_COMPLETE.format(
         given=json.dumps(given, ensure_ascii=False),
         missing=", ".join(f"{v}（{VARS[v]['label']}，{VARS[v]['unit']}）" for v in missing),
@@ -206,9 +157,9 @@ def validate(spec):
     if "L" in fx and "d" in fx and fx["d"] > 0:
         ld = fx["L"] / fx["d"]
         if not 3.0 <= ld <= 9.0:
-            errs.append(f"细长比 L/d={ld:.2f} 超出合理区间 3~9（kb1 BND-052 建议 4~7）")
+            errs.append(f"细长比 L/d={ld:.2f} 超出合理区间 3~9（建议 4~7）")
         elif not 4.0 <= ld <= 7.0:
-            warns.append(f"细长比 L/d={ld:.2f} 接近边界（kb1 建议 4~7）")
+            warns.append(f"细长比 L/d={ld:.2f} 接近边界（建议 4~7）")
 
     # 2) 区间合法性 + 硬边界
     for k in BOUNDED:
@@ -230,7 +181,7 @@ def validate(spec):
         if k in rec and not (lo - 1e-9 <= rec[k] <= hi + 1e-9):
             errs.append(f"{k} 的推荐值 {rec[k]} 不在区间 [{lo}, {hi}] 内")
 
-    # 3) 派生几何约束（与 kb1 BND-004 / BND-050 一致）
+    # 3) 派生几何约束（等直段 b、桨-机身间隙）
     if all(k in bd for k in ("a_ratio", "c_ratio")) and "L" in fx:
         ks = rec.get("a_ratio", sum(bd["a_ratio"]) / 2)
         kc = rec.get("c_ratio", sum(bd["c_ratio"]) / 2)
@@ -241,68 +192,20 @@ def validate(spec):
         if 1 - bd["a_ratio"][1] - bd["c_ratio"][1] < 0.10:
             warns.append("Ka 与 Kc 同时取上界时等直段会不足 0.1L，采样可能产生无效样本")
 
-    # 4) 跨变量比值（kb2 STR-001）
+    # 4) 跨变量比值
     if all(k in bd for k in ("arm_w", "arm_t")):
         ta = rec.get("arm_t", sum(bd["arm_t"]) / 2)
         wa = rec.get("arm_w", sum(bd["arm_w"]) / 2)
         if wa > 0 and ta / wa < 0.30:
-            warns.append(f"推荐臂厚宽比 {ta/wa:.2f} < 0.30，薄板失稳风险（kb2 STR-001）")
+            warns.append(f"推荐臂厚宽比 {ta/wa:.2f} < 0.30，薄板失稳风险")
 
-    # 5) 轴距与直径（kb1 BND-050，桨径按 5 寸）
+    # 5) 轴距与直径（桨径按 5 寸）
     if "wheelbase" in fx and "d" in fx:
         min_wb = fx["d"] + 127.0
         if fx["wheelbase"] < min_wb:
             errs.append(f"轴距 {fx['wheelbase']} < d+桨径 = {min_wb}，桨叶会撞机身（BND-050）")
 
     return (len(errs) == 0), errs, warns
-
-
-def apply_kb2(spec):
-    """用 kb2 的 expr 在推荐值上跑一遍，返回违规清单。"""
-    try:
-        kb2 = load_yaml("kb2_constraints.yaml")
-    except Exception:
-        return []
-    import math
-    env = {k: getattr(math, k) for k in dir(math) if not k.startswith("_")}
-    env["clip"] = lambda v, a, b: max(a, min(b, v))
-    env["sqrt"] = math.sqrt
-    # 组装变量环境
-    env.update(spec["fixed"])
-    env.update({k: v for k, v in spec["recommend"].items()})
-    env["t"] = 2.0
-    env["prop_d"] = 127.0
-    env["nozzle_d"] = 0.4
-    env["pad_d"] = 28.0
-    env["ring_od"] = spec["fixed"].get("d", 100.0)
-    env["rm"] = spec["fixed"].get("wheelbase", 230.0) / 2
-    L = spec["fixed"].get("L", 500.0)
-    env["a"] = env.get("a_ratio", 0.225) * L
-    env["c"] = env.get("c_ratio", 0.175) * L
-    env["b"] = L - env["a"] - env["c"]
-    env["L_arm"] = env["rm"] - spec["fixed"].get("d", 100.0) / 2
-    env["m_total"] = 735.0
-    env["T_max_each"] = 13.5
-    env["V_inner"] = 200000.0
-    env["V_payload"] = 120000.0
-    env["disc_load_max"] = 120.0
-    env["min_b_ratio"] = 0.10
-    env["x_top"] = env["a"] + env["b"] - 0.2 * env["b"] - spec["recommend"].get("arm_t", 15.0)
-
-    violations = []
-    for it in kb2.get("constraints", []):
-        expr = it.get("expr")
-        if not expr or expr == "True":
-            continue
-        e = dict(env)
-        e.update(it.get("params") or {})
-        try:
-            ok = bool(eval(expr, {"__builtins__": {}}, e))   # noqa: S307
-        except Exception:
-            continue          # 变量不全的条目跳过
-        if not ok:
-            violations.append(f"{it['id']} {it['name']}（{it.get('action')}）")
-    return violations
 
 
 # ---------------------------------------------------------------- 主流程
@@ -347,7 +250,7 @@ def build(user_input, model="deepseek-r1:7b", max_rounds=3, verbose=True):
                                     and bounds[k][0] <= dflt <= bounds[k][1]
                                     else sum(bounds[k]) / 2)
                 else:
-                    # 用户只给了值：以该值为中心、按 kb1 推荐宽度展开 ±20%
+                    # 用户只给了值：以该值为中心、按推荐宽度展开 ±20%
                     v = given[k]["value"]
                     rlo, rhi = VARS[k]["rec"]
                     width = (rhi - rlo) * 0.4
@@ -373,14 +276,14 @@ def build(user_input, model="deepseek-r1:7b", max_rounds=3, verbose=True):
 
         spec = dict(fixed=fixed, bounds=bounds, recommend=recommend, source=source)
         ok, errs, warns = validate(spec)
-        viol = apply_kb2(spec) if ok else []
-        rounds_info.update(ok=ok, errors=errs, warnings=warns, kb2_violations=viol)
+        viol = []
+        rounds_info.update(ok=ok, errors=errs, warnings=warns, constraint_violations=viol)
         log["rounds"].append(rounds_info)
 
         if ok:
             spec["validated"] = True
             spec["warnings"] = warns
-            spec["kb2_violations"] = viol
+            spec["constraint_violations"] = viol
             spec["attempts"] = rnd
             spec["source_note"] = ("fixed 值一经确定即锁定，仅当 LLM 分析 Pareto 后"
                                    "发出显式更改指令时才允许修改")
@@ -424,8 +327,8 @@ def main(argv=None):
                   f"  推荐 {spec['recommend'][k]:g}   来源 {spec['source'][k]}")
         if spec["warnings"]:
             print("警告：", spec["warnings"])
-        if spec["kb2_violations"]:
-            print("kb2 约束提示：", spec["kb2_violations"])
+        if spec["constraint_violations"]:
+            print("约束提示：", spec["constraint_violations"])
         print(f"\n[写出] {out}")
         return 0
     print("\n[失败] 多轮重试后仍未生成合法规格")
