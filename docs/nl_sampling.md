@@ -310,13 +310,13 @@ $env:LLM_API_KEY = (Get-Content rag\llm_key.txt -Raw).Trim()
 | `get_parameter_spec` | 列出可输入参数 | 变量表 |
 | `get_last_result` | 查上一批采样结果 | 内存里的 `last` |
 | `build_model` | **单模型**：8 个参数必须给全；不全时只返回缺失清单，由 LLM 先调 `run_sampling` | `aircraft.make_params/build_parts/summary` + `geom_guard.judge` |
-| `start_modeling` | **批量建模**：逐行读 samples.csv，每行用自己的 L/D/wheelbase | `aircraft.build_from_csv`（默认只建前 5 个，上限 50） |
+| `start_modeling` | **批量建模**：逐行读 samples.csv，每行用自己的 L/D/wheelbase | `aircraft.build_from_csv`（默认只建前 5 个，上限 200，可全量 150） |
 | `get_last_model` | 查上次建模结果（成功/失败数、质量范围、产物目录） | 内存里的 `last_model` |
 | `run_optimization` | 优化阶段状态 | 返回 `missing` 清单（未接入） |
 
 **建模工具的两条约定**（避免对话里等太久 / 说错路径）：
 
-1. **单模型 ~3~6 s，批量每个 ~1~4 s**：所以 `start_modeling` 默认只建 5 个，用户明确说「全量/都建」才放大 `limit`（上限 50）。
+1. **单模型 ~3~6 s，批量每个 ~1~4 s**：所以 `start_modeling` 默认只建 5 个，用户明确说「全量/都建」才放大 `limit`（上限 200）。
 2. 工具返回的 `files` / `out_dir` / `csv` 必须原样转述，不要自己改写或截断目录（AGENT_GUIDE 里已写成硬规则）。
 
 **为什么不再「补默认值」**（2026-12-01 重构）：

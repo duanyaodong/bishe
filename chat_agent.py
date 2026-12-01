@@ -33,7 +33,6 @@ for _p in (ROOT, os.path.join(ROOT, "sampling"), os.path.join(ROOT, "rag")):
         sys.path.insert(0, _p)
 
 import sample_from_nl as S                       # noqa: E402
-import doe                                       # noqa: E402
 
 NAMES = S.NAMES
 BOUND = S.BOUND
@@ -88,7 +87,7 @@ TOOLS = [
         "parameters": {"type": "object", "properties": {
             "csv": {"type": "string", "description": "samples.csv 路径（可省，默认上一轮采样结果）"},
             "limit": {"type": "integer", "minimum": 1, "maximum": 200,
-                      "description": "建几个（默认 5，上限 50）"}},
+                      "description": "建几个（默认 5，上限 200，可全量 150）"}},
             "required": []}}},
     {"type": "function", "function": {
         "name": "get_last_model",
@@ -168,8 +167,8 @@ SYSTEM = """你是穿越机设计流程的调度助手。用户用自然语言�
 2. 用户说"改成/换成 X" → 用新值覆盖同名的旧值；其余旧参数保留。
 3. 用户说"清空/重新开始/重置" → "reset": true。
 4. 用户没明确要几个样本 → "n_samples": null（程序默认 150）。
-5. 用户要批量建模并说了个数 → "n_models": N；只说"建个模型" → "n_models": null
-   （参数不全时先采样 150 个、默认建前 5 个；参数全给时只建 1 个）。
+5. 用户要批量建模并说了个数 → "n_models": N；说"把样本建出来"但没说数量 → "n_models": 5；
+   只说"建个模型" → "n_models": null（参数不全时先采样 150 个、默认建前 5 个；参数全给时只建 1 个）。
 6. 用户问"能给哪些参数"这类问题 → action="reply"，并在 "text" 里回答（可只写一句，程序会附参数表）。
 7. "text" 永远填：给用户看的自然语言摘要（一句）。
 8. 不要自己算约束、不要编造结果——那是程序的活。
@@ -233,9 +232,11 @@ class Agent:
         if any(k in text for k in ("哪些参数", "什么参数", "可以给", "参数有哪些",
                                    "能输入", "支持哪些")):
             return {"action": "reply", "text": HELP}
-        if _re.search(r"建模|CAD|画图|三维模型|模型|建\s*\d+\s*个", text):
+        if _re.search(r"建模|CAD|画图|三维模型|模型|建\s*\d+\s*个|建出来", text):
             m2 = _re.search(r"建\s*(\d+)\s*个|(\d+)\s*个模型", text)
             n_models = int(m2.group(1) or m2.group(2)) if m2 else None
+            if n_models is None and "建出来" in text:
+                n_models = 5
             return {"action": "model", "text": "开始建模", "fixed": p["fixed"],
                     "ranges": p["ranges"], "n_models": n_models, "reset": reset}
         if any(k in text for k in ("优化", "Pareto", "帕累托")):
@@ -443,27 +444,33 @@ class Agent:
         return "\n".join(lines)
 
     def _turn_model(self, plan: Dict) -> str:
-        """JSON 协议模式：8 个参数齐 → 单模型；不全 → 走既有采样入口补齐，再批量建模。"""
+        """JSON 协议模式：本轮给了参数 → 采样补齐再建模；只说“建 N 个” → 用上一批样本。"""
         n_models = plan.get("n_models")
         fixed = dict(self.state["fixed"])
         missing = [k for k in NAMES if k not in fixed]
-        if missing and fixed:
+        gave_params = bool(plan.get("fixed") or plan.get("ranges"))
+
+        if gave_params and fixed:
             # 复用采样阶段同一个入口（与 run_sampling 完全一致）：
-            # 定值固定，其余在宽边界内采样；没有 LLM 时 sample_from_nl 自动回退切片采样。
+            # 定值固定，其余在宽边界内采样；没有 LLM 时自动回退切片采样。
             head = self.sample()
             if not (self.last or {}).get("ok"):
                 return head
             csv = (self.last.get("samples") or {}).get("csv")
             models = self.start_modeling(csv, int(n_models or 5))
             return head + "\n" + self.fmt_batch(models)
+        if n_models:
+            # “把上一批样本建 N 个”：直接用已有 CSV，不再重复采样
+            return self.fmt_batch(self.start_modeling(limit=int(n_models)))
         if not fixed and self.state["ranges"]:
             return ("❌ 区间没法确定一组定值；把要固定的几个值说成定值"
                     "（例如「L=300，D=60，建个模型」），其余交给采样补齐。")
         if not fixed:
+            if self.last:
+                return ("你有上一批样本；要建模可以直接说「把上一批样本建 5 个」，"
+                        "或者给我几个定值（例如「L=300，D=60」）让我采样补齐其余参数。")
             return ("要建模的话，先给我至少一个参数（例如「L=300，D=60，建个模型」）——"
                     "这几个当定值，其余由采样脚本在上下限内补齐。")
-        if n_models:
-            return self.fmt_batch(self.start_modeling(limit=int(n_models)))
         return self.fmt_model(self.build_one(fixed))
 
     def optimize_stage(self) -> str:
