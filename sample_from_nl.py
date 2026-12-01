@@ -187,7 +187,7 @@ def llm_spec(n: int, model: Optional[str] = None,
         prompt += "\n".join(extra)
     content, _sec, _ev, _meta = lc.call_ollama(prompt, model=model, return_meta=True)
     raw = lc.extract_json(content)
-    spec, errs, warns = doe.validate_spec(raw, round_no=1)
+    spec, errs, warns = doe.validate_spec(raw, round_no=1, pinned=fixed)
     if errs or not spec:
         raise RuntimeError("LLM 规格校验失败：" + "；".join(errs[:3]))
     return spec, warns

@@ -185,7 +185,7 @@ $env:LLM_PROVIDER = 'deepseek'; $env:LLM_MODEL = 'deepseek-chat'
    │
    ├─ 调 sample_loop 的第 1 轮提示词（P_ROUND1）拿 domain + zones
    │   （提示词里会附上「用户已固定的参数」，让域放在定值周围）
-   ├─ doe.validate_spec：权重带 / RISK 上界 / 体积强制 3%
+   ├─ doe.validate_spec：权重带 / RISK 上界 / 体积强制 3%（定值维不计入，按自由维算）
    └─ doe.sample_by_spec(..., fixed=定值)
         └─ domain_zones.sample_domain_zones(fixed=...)
              · 定值维的域被收成零宽 [v, v]

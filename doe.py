@@ -81,7 +81,7 @@ import os
 import random
 import sys
 import time
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(_HERE, "sampling"))
@@ -103,6 +103,8 @@ DOMAIN_VOL_HI = 0.10
 # 3% 的依据见 out/domain_vol_calibration.md：只收缩成本 185、Φp（盒内）3.76，
 # 且「收缩+分区」一档对体积不敏感（277~297），故按覆盖度取 3%。
 DOMAIN_VOL_TARGET: Optional[float] = 0.03
+# 口径：这是「自由维体积」。用户给定若干定值后，定值维在采样时被压成零宽，
+# 不再占用 3% 预算（见 _db_volume / _rescale_db 的 pinned 参数）。
 
 
 # =============================================================================
@@ -496,13 +498,24 @@ def _volume_points(n: int = VOLUME_N, seed: int = 20261127):
     return pts
 
 
-def _volume_points_in(domain: Dict, n: int = VOLUME_N, seed: int = 20261127):
-    """在给定**域内**均匀撒点并判定，用于计算「区占域的比例」。"""
+def _volume_points_in(domain: Dict, n: int = VOLUME_N, seed: int = 20261127,
+                      pinned: Optional[Iterable[str]] = None):
+    """在给定**域内**均匀撒点并判定，用于计算「区占域的比例」。
+
+    pinned 给定时，定值维取定值（模拟真实采样切片），只在自由维撒点——
+    区的占比必须在这个切片上量，否则定值一压，"GOOD 占域 x%" 会失真。
+    """
+    skip = set(pinned or ())
     rng = random.Random(seed)
     pts = []
     for _ in range(n):
-        row = {name: rng.uniform(domain["bounds"][name][0],
-                                 domain["bounds"][name][1]) for name in NAMES}
+        row = {}
+        for name in NAMES:
+            if name in skip:
+                row[name] = float(pinned[name])
+            else:
+                row[name] = rng.uniform(domain["bounds"][name][0],
+                                        domain["bounds"][name][1])
         rec = guard.judge(row, with_slack=False)
         pts.append((rec.get("x") or {}, rec))
     return pts
@@ -630,7 +643,8 @@ def clamp_zone_volume(zone: Dict, lo_target: Optional[float],
     return zone, v0, v0, 1.0, "none"
 
 
-def validate_spec(spec: Dict, round_no: int = 0
+def validate_spec(spec: Dict, round_no: int = 0,
+                  pinned: Optional[Dict[str, float]] = None
                   ) -> Tuple[Optional[Dict], List[str], List[str]]:
     """校验并修正 LLM 给出的 zone 规格。
 
@@ -755,7 +769,8 @@ def validate_spec(spec: Dict, round_no: int = 0
         z["weight"] = fixed_w[z["name"]]
 
     # ---- 收缩域（可选）：先解析，因为它决定后面用哪种体积口径 ----
-    domain = _parse_domain(spec.get("domain"), warnings)
+    domain = _parse_domain(spec.get("domain"), warnings,
+                           pinned=list((pinned or {}).keys()))
 
     # ---- 区体积 ----
     # 有 domain 时，区的体积是相对「域」而非全局框，因此不做全局口径的收窄/放宽，
@@ -764,15 +779,19 @@ def validate_spec(spec: Dict, round_no: int = 0
     vol_info: Dict = {"n_points": len(pts), "caps": dict(VOLUME_CAP),
                       "floors": dict(VOLUME_FLOOR)}
     if domain is not None:
-        zpts = _volume_points_in(domain, len(pts))
+        zpts = _volume_points_in(domain, len(pts), pinned=pinned)
         vol_info["mode"] = "relative_to_domain"
+        vol_info["pinned"] = sorted((pinned or {}).keys())
+        vol_info["domain_volume"] = round(_db_volume(domain["bounds"],
+                                                     (pinned or {}).keys()), 6)
         for z in out_zones:
             frac = estimate_volume(z, zpts)
             vol_info[z["name"]] = {"fraction_of_domain": round(frac, 4)}
+            where = "切片（自由维域）" if pinned else "域"
             if z["name"] == "GOOD" and frac < 0.10:
-                warnings.append(f"GOOD 只占域的 {frac:.1%}，配额会很难填（建议 ≥10%）")
+                warnings.append(f"GOOD 只占{where}的 {frac:.1%}，配额会很难填（建议 ≥10%）")
             if z["name"] == "GOOD" and frac > 0.90:
-                warnings.append(f"GOOD 占域的 {frac:.1%}，几乎等于全域，分区失去意义")
+                warnings.append(f"GOOD 占{where}的 {frac:.1%}，几乎等于全域，分区失去意义")
     else:
         for i, z in enumerate(out_zones):
             cap = VOLUME_CAP.get(z["name"])
@@ -814,26 +833,41 @@ def validate_spec(spec: Dict, round_no: int = 0
     return fixed, errors, warnings
 
 
-def _db_volume(db: Dict[str, List[float]]) -> float:
-    """8 维矩形域相对宽边界的体积比。"""
+def _db_volume(db: Dict[str, List[float]],
+               pinned: Optional[Iterable[str]] = None) -> float:
+    """矩形域相对宽边界的体积比。
+
+    pinned：用户给定的定值维。这些维在采样时会被压成 [v, v]，
+    **不应再占用 3% 的体积预算**——否则固定维拿的带宽越大，其余维被放得越宽
+    （实测固定 L/D 时 8 维口径 3%、自由维实际 49%）。
+    """
+    skip = set(pinned or ())
     v = 1.0
     for n in NAMES:
+        if n in skip:
+            continue
         v *= (db[n][1] - db[n][0]) / (BOUND[n][1] - BOUND[n][0])
     return v
 
 
 def _rescale_db(db: Dict[str, List[float]], target: float,
+                pinned: Optional[Iterable[str]] = None,
                 iters: int = 8) -> Dict[str, List[float]]:
     """围绕各维中点**等比**缩放，使体积逼近 target；位置与相对比例不变。
 
+    pinned：定值维不参与缩放（它本来就会被压成零宽），只缩自由维。
     因为贴着宽边界时缩放会被 BOUND 截断，体积与缩放因子不是解析关系，迭代逼近。
     """
+    skip = set(pinned or ())
+    free = [n for n in NAMES if n not in skip]
+    if not free:
+        return db
     for _ in range(iters):
-        cur = _db_volume(db)
+        cur = _db_volume(db, pinned)
         if cur <= 0 or abs(cur - target) <= 0.002 * target:
             break
-        k = (target / cur) ** (1.0 / len(NAMES))
-        for n in NAMES:
+        k = (target / cur) ** (1.0 / len(free))
+        for n in free:
             c = (db[n][0] + db[n][1]) / 2.0
             half = (db[n][1] - db[n][0]) / 2.0 * k
             g_lo, g_hi = BOUND[n]
@@ -841,7 +875,8 @@ def _rescale_db(db: Dict[str, List[float]], target: float,
     return db
 
 
-def _parse_domain(dom_in, warnings: List[str]) -> Optional[Dict]:
+def _parse_domain(dom_in, warnings: List[str],
+                  pinned: Optional[Iterable[str]] = None) -> Optional[Dict]:
     """解析 LLM 给的收缩域：bounds 只表达「位置 + 相对形状」，体积由程序夹到 [2%,10%]。
 
     为什么体积归程序管：7B 没有成本模型。实测 15/15 次（主流程 5 轮 + 冷启动 10 次）
@@ -885,25 +920,29 @@ def _parse_domain(dom_in, warnings: List[str]) -> Optional[Dict]:
             db[n] = list(BOUND[n])
         warnings.append(f"domain 缺少 {missing}，这些维度按宽边界处理")
 
-    vol = _db_volume(db)
+    pinned = list(pinned or [])
+    vol = _db_volume(db, pinned)
     vol0 = vol
+    label = "自由维体积" if pinned else "domain 体积"
     if DOMAIN_VOL_TARGET is not None and abs(vol - DOMAIN_VOL_TARGET) > 1e-4:
         # 程序统一设定体积（默认 3%）：模型只提供位置与相对形状。
-        db = _rescale_db(db, DOMAIN_VOL_TARGET)
-        vol = _db_volume(db)
+        db = _rescale_db(db, DOMAIN_VOL_TARGET, pinned)
+        vol = _db_volume(db, pinned)
         warnings.append(
-            f"domain 体积由程序统一设定：模型原给 {vol0:.2%} → {vol:.2%}"
-            f"（位置与相对形状完整保留）")
+            f"{label}由程序统一设定：模型原给 {vol0:.2%} → {vol:.2%}"
+            f"（位置与相对形状完整保留"
+            + ("，定值维不计入体积）" if pinned else "）"))
     elif vol < DOMAIN_VOL_LO or vol > DOMAIN_VOL_HI:
         t = min(DOMAIN_VOL_HI, max(DOMAIN_VOL_LO, vol))
-        db = _rescale_db(db, t)
-        vol = _db_volume(db)
+        db = _rescale_db(db, t, pinned)
+        vol = _db_volume(db, pinned)
         warnings.append(
-            f"domain 体积 {vol0:.2%} 越出允许带 "
+            f"{label} {vol0:.2%} 越出允许带 "
             f"[{DOMAIN_VOL_LO:.0%}, {DOMAIN_VOL_HI:.0%}]，"
             f"已由程序夹到 {vol:.2%}（位置与相对形状保留）")
     return {"bounds": db, "volume": round(vol, 5),
             "volume_raw": round(vol0, 5),
+            "pinned": sorted(pinned),
             "source": str(dom_in.get("source", "llm"))}
 
 

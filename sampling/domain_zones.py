@@ -66,9 +66,13 @@ def full_domain() -> Dict:
     return {"bounds": {n: list(GLOBAL[n]) for n in NAMES}, "coupling": {}}
 
 
-def domain_volume(dom: Dict) -> float:
+def domain_volume(dom: Dict, exclude=()) -> float:
+    """域相对宽边界的体积比；exclude 里的维（定值维）不计入。"""
+    skip = set(exclude)
     v = 1.0
     for n in NAMES:
+        if n in skip:
+            continue
         lo, hi = dom["bounds"][n]
         g_lo, g_hi = GLOBAL[n]
         v *= (hi - lo) / (g_hi - g_lo)
@@ -299,7 +303,7 @@ def sample_domain_zones(spec: Dict, n_total: int = 150, seed: Optional[int] = No
     dom = spec["domain"]
     zones = spec["zones"]
     rng = random.Random(seed)
-    vol_domain = domain_volume(dom)        # 域体积（注入定值**之前**算，否则零宽维会变 0）
+    vol_domain = domain_volume(dom, exclude=tuple((fixed or {}).keys()))  # 定值维不计体积
     if fixed:
         dom = json.loads(json.dumps(dom))          # 深拷贝，别改调用方的 spec
         for k, v in fixed.items():
