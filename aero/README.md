@@ -34,3 +34,20 @@ Re = ρ V L / μ,  A_ref = π (D/2)²
 - 若采样的 `L/D` 被定死，Cd 的差异会很小（本批 L=300/D=60，Cd 0.103–0.112）；
   要让 Cd 拉开，需要让 L、D 也参与采样。
 - 工程估算对钝艉/大分离的构型偏乐观；后续用 Fluent 抽验 2–3 个构型即可给出修正系数。
+
+## 2D 轴对称 CFD（PyFluent）
+
+```powershell
+# 1) 生成每例的 2D 流体域 STEP（需要 .venv 的 cadquery）
+.venv\Scripts\python.exe aero\gen_domains.py --manifest <批次>\manifest.json
+
+# 2) 网格 + 求解（需要 .venv_fea 的 PyFluent）
+.venv_fea\Scripts\python.exe aero\run_body_cfd.py --manifest <批次>\manifest.json --limit 3
+```
+
+- 2D Meshing：Load CAD → 全局尺寸 → 5 层边界层 → 面网格 → 导出 h5
+- 求解：轴对称、SST k-ω、入口 30 m/s、出口压力、顶边对称、机身无滑移
+- 输出：`<批次>/cfd/cfd_results.csv`（F_d_N, Cd）
+- 单例约 90 s；150 例约 3.5–4 h（每例两次 Fluent 启动）
+- 当前网格较粗（min 1.5 mm / max 40 mm，5 层 BL），Cd 比工程估算高约 30%；
+  论文定稿前建议把 min 降到 0.8、BL 加到 8 层，再抽 2–3 个与文献对比。
