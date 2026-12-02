@@ -284,6 +284,10 @@ $env:LLM_PROVIDER = 'deepseek'; $env:LLM_MODEL = 'deepseek-chat'
   不进入合格清单（STEP 仍保留在目录里便于排查）。
 - `manifest.json` 里有 `qc_order`、`qc_tol`、每例 `parts.body.qc` / `parts.frame.qc`。
 
+> 每次建模成功后，程序会自动**只保留最近 5 个运行目录**（`aircraft.prune_runs`，
+> 只匹配 `YYYYMMDD-HHMMSS-NN` 命名，不误删 `sample/` 等同级目录）。
+> 命令行 `--from-csv` 不自动清理，避免误删手动指定的目录。
+
 **建模工具的两条约定**：
 
 1. **默认建全部样本**（与采样数量一致）。单个样本约 0.8~1.2 s（建两件 + 6 项 QC + 导出），150 个样本约 3 分钟、300 个 STEP。

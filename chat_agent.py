@@ -285,6 +285,8 @@ class Agent:
             aircraft.build_from_csv(args)
         with open(os.path.join(out, "manifest.json"), encoding="utf-8") as fh:
             man = json.load(fh)
+        # 每次建模成功后只保留最近 5 个运行目录（本目录是最新的，必保留）
+        pruned = aircraft.prune_runs(os.path.dirname(out), keep=5)
         ok_cases = [c for c in man["cases"] if c.get("ok")]
         bad = [c for c in man["cases"] if not c.get("ok")]
         errs = []
@@ -308,6 +310,7 @@ class Agent:
                                     round(max(c["bbox_mm"][0] for c in ok_cases), 1)]
                                    if ok_cases else None),
                "errors": errs,
+               "pruned": pruned,
                "manifest": self._rel(os.path.join(out, "manifest.json"))}
         if not res["ok"]:
             res["error"] = (errs[0] if errs else "没有可建的样本")
@@ -326,6 +329,8 @@ class Agent:
                      f"（共 {2 * r['n_ok']} 个）；QC = isNull→isValid→Closed→体积→碎面→自交")
         if r.get("errors"):
             lines.append("   剔除/失败：" + "；".join(str(e)[:80] for e in r["errors"]))
+        if r.get("pruned"):
+            lines.append(f"   清理：已删除 {len(r['pruned'])} 个更早的运行目录（只保留最近 5 次）")
         lines.append(f"   产物：{r['out_dir']}/（每例 case_xxxx_body.step / _frame.step / params.json；"
                      f"索引 manifest.json）")
         return "\n".join(lines)

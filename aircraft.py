@@ -35,6 +35,8 @@ import json
 import math
 import os
 import random
+import re
+import shutil
 import time
 
 import cadquery as cq
@@ -453,6 +455,29 @@ def qc_check(obj, tag: str = "") -> dict:
         res["failed"].append("exception")
         res["error"] = f"{type(exc).__name__}: {exc}"
         return res
+
+
+def prune_runs(parent: str, keep: int = 5) -> list:
+    """只保留 parent 下最近 keep 个「时间戳运行目录」（YYYYMMDD-HHMMSS-NN）。
+
+    只匹配该命名格式，不会误删同级的其他目录（sample/、旧版 batch/ 等）。
+    返回被删除的目录名列表。
+    """
+    keep = max(1, int(keep))
+    pat = re.compile(r"^\d{8}-\d{6}-\d{2}$")
+    if not parent or not os.path.isdir(parent):
+        return []
+    runs = sorted((d for d in os.listdir(parent)
+                   if pat.match(d) and os.path.isdir(os.path.join(parent, d))),
+                  reverse=True)          # 目录名含时间戳，字典序即时间序
+    removed = []
+    for d in runs[keep:]:
+        try:
+            shutil.rmtree(os.path.join(parent, d))
+            removed.append(d)
+        except OSError as exc:
+            print(f"[清理] 删除 {d} 失败：{exc}")
+    return removed
 
 
 def _union_bbox(*shapes) -> list:
