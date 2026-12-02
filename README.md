@@ -54,6 +54,9 @@ run_chat.bat                      :: 对话智能体（LLM 自己调工具）
 # 3) 直接按 CSV 批量建模（机身/机架分开，自动保留最近 5 个批次）
 .venv\Scripts\python.exe aircraft.py --from-csv out\chat\sample\samples.csv --out out\model_runs
 
+# 3b) 对上面产出的机架做静力仿真（u_max / sigma_max；需 ANSYS MAPDL）
+.venv_fea\Scripts\python.exe fea\run_frames_batch.py --manifest out\model_runs\<批次>\manifest.json
+
 # 4) 对话智能体（命令行 / 网页）
 .venv\Scripts\python.exe chat_agent.py
 .venv\Scripts\python.exe web\chat_server.py --port 8771
