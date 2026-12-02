@@ -184,7 +184,8 @@ def check_csv() -> tuple:
 
     args = argparse.Namespace(from_csv=csv_path, L=None, D=None, wheelbase=None,
                               prop_d=127.0, gap=0.0, limit=0, resume=False,
-                              assembly=False, out=os.path.join(out, "cases"))
+                              assembly=False, keep=0, flat=True,
+                              out=os.path.join(out, "cases"))
     rc = aircraft.build_from_csv(args)
     manifest_path = os.path.join(args.out, "manifest.json")
     with open(manifest_path, encoding="utf-8") as fh:

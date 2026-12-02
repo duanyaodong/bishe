@@ -457,6 +457,18 @@ def qc_check(obj, tag: str = "") -> dict:
         return res
 
 
+def new_run_dir(root: str) -> str:
+    """在 root 下新建一个 YYYYMMDD-HHMMSS-NN 运行目录（同名自动 +1）。"""
+    os.makedirs(root, exist_ok=True)
+    base = time.strftime("%Y%m%d-%H%M%S")
+    for i in range(1, 100):
+        d = os.path.join(root, f"{base}-{i:02d}")
+        if not os.path.exists(d):
+            os.makedirs(d)
+            return d
+    raise RuntimeError(f"无法在 {root} 下创建新的运行目录")
+
+
 def prune_runs(parent: str, keep: int = 5) -> list:
     """只保留 parent 下最近 keep 个「时间戳运行目录」（YYYYMMDD-HHMMSS-NN）。
 
@@ -517,8 +529,12 @@ def build_from_csv(args) -> int:
 
     if args.limit:
         rows = rows[:args.limit]
-    out = os.path.abspath(args.out or "out/batch")
+    # 输出：默认每次新建一个时间戳批次目录，只保留最近 keep 个（--flat 时直接写 --out）
+    root = os.path.abspath(args.out or "out/model_runs")
+    timestamped = not bool(getattr(args, "flat", False))
+    out = new_run_dir(root) if timestamped else root
     os.makedirs(out, exist_ok=True)
+    args.run_dir = out
 
     print(f"读入 {len(rows)} 个样本：{args.from_csv}")
     print(f"模式：机身 + 机架分开建模/导出（共 {2 * len(rows)} 个零件）"
@@ -612,6 +628,8 @@ def build_from_csv(args) -> int:
 
     manifest = {
         "csv": os.path.abspath(args.from_csv),
+        "run_dir": out,
+        "run_root": root,
         "base": base,
         "geometry_per_row": not missing,
         "mode": "separate_parts",
@@ -626,6 +644,10 @@ def build_from_csv(args) -> int:
     with open(os.path.join(out, "manifest.json"), "w", encoding="utf-8") as fh:
         json.dump(manifest, fh, ensure_ascii=False, indent=2)
 
+    keep = int(getattr(args, "keep", 5) or 0)
+    removed = prune_runs(root, keep) if (timestamped and keep > 0) else []
+    args.pruned = removed
+
     print("=" * 60)
     print(f"完成：合格 {n_ok}，QC 剔除 {n_rej}，异常 {n_fail}，跳过 {n_skip}；"
           f"零件 STEP {2 * (n_ok + n_rej)} 个，用时 {manifest['elapsed_s']} s")
@@ -638,6 +660,8 @@ def build_from_csv(args) -> int:
                         k = f"{p}.{f}"
                         reasons[k] = reasons.get(k, 0) + 1
         print("[QC 剔除原因]", reasons)
+    if removed:
+        print(f"[清理] 删除 {len(removed)} 个更早的批次目录（保留最近 {keep} 个）")
     print(f"-> {os.path.join(out, 'manifest.json')}")
     return 0 if (n_fail == 0 and n_rej == 0) else 2
 
@@ -660,7 +684,13 @@ def main(argv=None) -> int:
                     help="机臂宽度 mm，范围 [15, 27]（必填）")
     ap.add_argument("--prop-d", type=float, default=PROP_D, help="桨直径 mm（5 寸 = 127）")
     ap.add_argument("--gap", type=float, default=MIN_GAP, help="桨叶间隙要求 mm")
-    ap.add_argument("--out", default="", help="导出前缀，例如 out/case01")
+    ap.add_argument("--out", default="",
+                    help="单例：导出前缀；批量（--from-csv）：批次根目录"
+                         "（默认 out/model_runs，每次新建时间戳子目录）")
+    ap.add_argument("--keep", type=int, default=5,
+                    help="批量建模保留最近 N 个批次目录（默认 5；0 = 不清理）")
+    ap.add_argument("--flat", action="store_true",
+                    help="批量建模时直接写到 --out 目录，不新建时间戳子目录（旧用法）")
     ap.add_argument("--stl", action="store_true",
                     help="单例导出时是否同时出 STL（默认只出 STEP；批量永远只出 STEP）")
     ap.add_argument("--json", action="store_true", help="只输出 JSON 摘要")

@@ -286,7 +286,9 @@ $env:LLM_PROVIDER = 'deepseek'; $env:LLM_MODEL = 'deepseek-chat'
 
 > 每次建模成功后，程序会自动**只保留最近 5 个运行目录**（`aircraft.prune_runs`，
 > 只匹配 `YYYYMMDD-HHMMSS-NN` 命名，不误删 `sample/` 等同级目录）。
-> 命令行 `--from-csv` 不自动清理，避免误删手动指定的目录。
+> 对话链路与命令行**都**按批次：`--from-csv --out <根目录>` 会在根目录下新建
+> `<时间戳>-NN/`，并保留最近 5 个；`--flat` 直接写 `<根目录>`（旧用法，不清理），
+> `--keep 0` 关闭清理。
 
 **建模工具的两条约定**：
 

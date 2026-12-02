@@ -275,18 +275,18 @@ class Agent:
             return {"ok": False,
                     "error": "找不到样本 CSV：先采一轮样本，或把 samples.csv 路径传给我"}
         limit = None if limit in (None, "", 0) else max(1, min(2000, int(limit)))
-        out = self._model_dir("model_batch")
+        root = os.path.join(self.out_root, "model_batch")
         args = argparse.Namespace(from_csv=csv_path, L=None, D=None, wheelbase=None,
                                   prop_d=aircraft.PROP_D, gap=aircraft.MIN_GAP,
                                   limit=limit or 0, resume=False, assembly=False,
-                                  out=out)
+                                  keep=5, flat=False, out=root)
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):      # build_from_csv 的进度输出不要刷屏
             aircraft.build_from_csv(args)
+        out = args.run_dir
         with open(os.path.join(out, "manifest.json"), encoding="utf-8") as fh:
             man = json.load(fh)
-        # 每次建模成功后只保留最近 5 个运行目录（本目录是最新的，必保留）
-        pruned = aircraft.prune_runs(os.path.dirname(out), keep=5)
+        pruned = getattr(args, "pruned", [])
         ok_cases = [c for c in man["cases"] if c.get("ok")]
         bad = [c for c in man["cases"] if not c.get("ok")]
         errs = []

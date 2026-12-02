@@ -51,11 +51,14 @@ run_chat.bat                      :: 对话智能体（LLM 自己调工具）
 # 2) 只做参数自检（不采样）
 .venv\Scripts\python.exe sample_from_nl.py --json-file case.json --check-only
 
-# 3) 对话智能体（命令行 / 网页）
+# 3) 直接按 CSV 批量建模（机身/机架分开，自动保留最近 5 个批次）
+.venv\Scripts\python.exe aircraft.py --from-csv out\chat\sample\samples.csv --out out\model_runs
+
+# 4) 对话智能体（命令行 / 网页）
 .venv\Scripts\python.exe chat_agent.py
 .venv\Scripts\python.exe web\chat_server.py --port 8771
 
-# 5) 四组对照实验（10 次，需云端 key）
+# 6) 四组对照实验（10 次，需云端 key）
 .venv\Scripts\python.exe experiment3.py --repeats 10 --n 150 --model deepseek-chat --out out\experiment3
 ```
 
