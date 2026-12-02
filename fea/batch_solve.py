@@ -91,9 +91,17 @@ def convert_batch(cases, batch_dir, timeout_s=1800):
 
 
 # ---------------------------------------------------------------- 阶段 2：求解
-def solve_one(mapdl, rec, L, d, wheelbase, k, frame_smrtsize=4, fix_r=50.0):
-    """在已启动的 MAPDL 会话里求解一个样本（会先 clear）。"""
+def solve_one(mapdl, rec, L=None, d=None, wheelbase=None, k=1.5,
+              frame_smrtsize=4, fix_r=50.0):
+    """在已启动的 MAPDL 会话里求解一个样本（会先 clear）。
+
+    几何尺寸优先用 rec 里的 L / D / wheelbase（8 维样本逐行不同）；
+    rec 里没有时退回调用方给的默认值（兼容旧的固定 500/100/230 批量）。
+    """
     out = dict(case=rec["case"], ok=False)
+    L = float(rec.get("L", 500.0 if L is None else L))
+    d = float(rec.get("D", 100.0 if d is None else d))
+    wheelbase = float(rec.get("wheelbase", 230.0 if wheelbase is None else wheelbase))
     a = float(rec["a_ratio"]) * L
     c = float(rec["c_ratio"]) * L
     b = L - a - c
@@ -124,7 +132,11 @@ def solve_one(mapdl, rec, L, d, wheelbase, k, frame_smrtsize=4, fix_r=50.0):
         mapdl.run("FINISH")
         mapdl.prep7()
         mapdl.aux15()
-        mapdl.parain(os.path.splitext(xt)[0], "x_t")
+        # PyMAPDL 的 parain() 包装在本机 25.2 上会丢参数（Part name 为空），
+        # 直接用原生 ~PARAIN：name, extension, path 三段都显式给，路径用正斜杠。
+        _dir = os.path.dirname(xt).replace("\\", "/")
+        _name = os.path.splitext(os.path.basename(xt))[0]
+        mapdl.run(f"~PARAIN,'{_name}','x_t','{_dir}'")
         mapdl.run("FINISH")
         mapdl.prep7()
         mapdl.run("FINISH")

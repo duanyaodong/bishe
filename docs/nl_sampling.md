@@ -241,6 +241,7 @@ $env:LLM_PROVIDER = 'deepseek'; $env:LLM_MODEL = 'deepseek-chat'
 | `get_last_result` | 查上一批采样结果 | 内存里的 `last` |
 | `build_model` | **单模型**：8 个参数必须给全；不全时只返回缺失清单，由 LLM 先调 `run_sampling` | `aircraft.make_params/build_parts/summary` + `geom_guard.judge` |
 | `start_modeling` | **批量建模**：逐行读 samples.csv；机身、机架**分开导出**并逐个做 6 项 QC | `aircraft.build_from_csv`（默认建全部，`limit` 仅调试） |
+| `run_fea` | **机架静力仿真**：导入机架 STEP，固定中心盘 + 四电机座净力 + 自重，算 `u_max` / `σ_max` | `fea/run_frames_batch.py`（`.venv_fea` + ANSYS MAPDL；默认全部机架） |
 | `get_last_model` | 查上次建模结果（成功/失败数、质量范围、产物目录） | 内存里的 `last_model` |
 | `run_optimization` | 优化阶段状态 | 返回 `missing` 清单（未接入） |
 
@@ -253,6 +254,7 @@ $env:LLM_PROVIDER = 'deepseek'; $env:LLM_MODEL = 'deepseek-chat'
 ② run_sampling      用户给的参数当定值，其余当变量在上下限内采样（默认 150）
      └─ INFEASIBLE → 报错停下（附失败标签分布与放宽建议）
 ③ start_modeling    用返回的 CSV 批量建模（默认全部；机身/机架分开导出 + 6 项 QC）
+④ run_fea           建模成功后，用户要仿真 → 批量求解机架 u_max / σ_max（默认全部）
 ④ 例外：8 个参数全给且只要一个模型 → 直接 build_model
 ```
 
@@ -290,6 +292,24 @@ $env:LLM_PROVIDER = 'deepseek'; $env:LLM_MODEL = 'deepseek-chat'
 > `<时间戳>-NN/`，并保留最近 5 个；`--flat` 直接写 `<根目录>`（旧用法，不清理），
 > `--keep 0` 关闭清理。
 
+**机架结构仿真（`run_fea`，2026-12 接入）**：
+
+```
+工况：固定中心盘（r<50, x∈[x_top,x_bottom]）
+载荷：四电机座各施加净力 F_net = T_each − G_motor（T_total = k·m_total·g，k=1.5）
+      机架自重：ACEL
+材料：PLA E=3500 MPa，ν=0.35，ρ=1.24e-3 g/mm³
+单元：SOLID187（机架实体），单 MAPDL 会话循环（每例 clear）
+输出：<run_dir>/fea_results.csv + fea_results.json
+      （case, u_max_mm, sigma_max_mpa, sigma_root_mpa, nodes, elems, ok, error）
+```
+
+- 前置：STEP → Parasolid（SpaceClaim 无头模式，一次性批量）。
+- 本机环境里有人设过 `NOLICENSECHECK=true`，它会让 MAPDL 进入 **VERIFICATION 模式**；
+  脚本启动时会主动移除该变量，保证用正式 license。
+- 150 例约 10~15 分钟（转换 + 求解）；可先 `limit` 试算。
+- 失败样本不中断整批，`ok=false` + `error` 写进结果。
+
 **建模工具的两条约定**：
 
 1. **默认建全部样本**（与采样数量一致）。单个样本约 0.8~1.2 s（建两件 + 6 项 QC + 导出），150 个样本约 3 分钟、300 个 STEP。
@@ -322,7 +342,7 @@ loop ≤ 6 步:
     else: 输出 msg.content，结束
 ```
 
-**工具轨迹**：最终回答末尾会附 `〔工具轨迹〕✓check_parameters → ✓run_sampling → ✓start_modeling`，
+**工具轨迹**：最终回答末尾会附 `〔工具轨迹〕✓check_parameters → ✓run_sampling → ✓start_modeling → ✓run_fea`，
 便于在论文/答辩里展示「模型确实调用了工具」。
 
 **实测（deepseek-chat）**：

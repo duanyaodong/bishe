@@ -22,6 +22,7 @@ import contextlib
 import io
 import json
 import os
+import subprocess
 import sys
 import time
 from typing import Dict, List, Optional
@@ -94,6 +95,17 @@ TOOLS = [
         "description": "查看上一次建模的结果（成功/失败数、质量范围、产物目录）。",
         "parameters": {"type": "object", "properties": {}}}},
     {"type": "function", "function": {
+        "name": "run_fea",
+        "description": "对建模产出的**机架**做静力仿真（ANSYS MAPDL）：固定中心盘、四电机座净力 + 自重，"
+                       "输出每例的 u_max 与 σ_max。默认对最近一次建模批次的全部机架；"
+                       "150 个约 10~15 分钟，先告知用户；试算可传 limit。",
+        "parameters": {"type": "object", "properties": {
+            "run_dir": {"type": "string", "description": "建模批次目录；不传 = 最近一次"},
+            "limit": {"type": "integer", "minimum": 1, "maximum": 500,
+                      "description": "只算前 N 个（调试用）"},
+            "k": {"type": "number", "description": "悬停拉力系数，默认 1.5"}},
+            "required": []}}},
+    {"type": "function", "function": {
         "name": "run_optimization",
         "description": "进入多目标优化阶段（当前未接入，会返回前置条件）。",
         "parameters": {"type": "object", "properties": {}}}},
@@ -119,16 +131,19 @@ AGENT_GUIDE = """你是穿越机设计流程的**调度智能体**。你可以�
 3. **start_modeling**：采样成功后，用返回的 csv 批量建模，**默认建全部样本**
    （与采样数量一致，机身/机架分开导出）；只有他说"先建几个看看"时才传 limit。
 4. 例外：用户把 8 个参数**全部给全**、且只要一个模型 → 直接 build_model（不必采样）。
+5. **run_fea**：建模完成后，用户说"仿真/有限元/算变形和应力" → 调 run_fea
+   （默认对最近一次建模批次的全部机架；150 个约 10~15 分钟，先告知用户；
+   他只想先看几个就传 limit）。结果里报告 u_max 与 σ_max 的范围和结果文件路径。
 
 其它规则：
-5. 用户问"能输入什么/有哪些参数" → 调 get_parameter_spec。
-6. 用户问"上一批结果/采了多少" → 调 get_last_result；"模型建好了吗" → 调 get_last_model。
-7. 用户说优化 → 调 run_optimization，把返回的说明转述给他。
-8. 工具返回的数字就是唯一事实，**不要修改或编造**；工具失败时如实说明原因
+6. 用户问"能输入什么/有哪些参数" → 调 get_parameter_spec。
+7. 用户问"上一批结果/采了多少" → 调 get_last_result；"模型建好了吗" → 调 get_last_model。
+8. 用户说优化 → 调 run_optimization，把返回的说明转述给他。
+9. 工具返回的数字就是唯一事实，**不要修改或编造**；工具失败时如实说明原因
    （常见失败：定值自相矛盾、采样不可行、轴距不够导致桨叶相撞）。
-9. 产物路径（files / out_dir / csv）要**原样引用**，不要自己改写或截断目录。
-10. 不要凭空补参数、不要让程序补默认值——没给的参数只能由采样在上下限内产生。
-11. 回答用中文，简短（3~6 行），必要时列要点。
+10. 产物路径（files / out_dir / csv）要**原样引用**，不要自己改写或截断目录。
+11. 不要凭空补参数、不要让程序补默认值——没给的参数只能由采样在上下限内产生。
+12. 回答用中文，简短（3~6 行），必要时列要点。
 """
 
 HELP = """可用参数（8 个，全部可选，给几个都行）：
@@ -147,6 +162,8 @@ HELP = """可用参数（8 个，全部可选，给几个都行）：
   「8 个参数全给，建一个」        → 参数齐了只建单个模型
   「把上一批样本建 5 个」         → 只建前 5 个（不说数量 = 全部，机身+机架分开导出）
   「刚才那个模型建好了吗」        → 查上次建模结果
+  ── 结构仿真 ──
+  「把这批机架做有限元」          → 对最近一批机架算 u_max / σ_max（150 个约 10~15 分钟）
   ── 优化 ──
   「做多目标优化」
 
@@ -335,6 +352,63 @@ class Agent:
                      f"索引 manifest.json）")
         return "\n".join(lines)
 
+    def run_fea(self, run_dir: str = None, limit: int = 0,
+                k: float = 1.5) -> Dict:
+        """调 .venv_fea 里的批量仿真脚本，对机架算 u_max / σ_max。"""
+        root = os.path.join(self.out_root, "model_batch")
+        if not run_dir:
+            dirs = sorted(d for d in os.listdir(root)
+                          if os.path.isdir(os.path.join(root, d))) if os.path.isdir(root) else []
+            if not dirs:
+                return {"ok": False, "error": "还没有建模批次，先建一批模型"}
+            run_dir = os.path.join(root, dirs[-1])
+        elif not os.path.isabs(run_dir):
+            run_dir = os.path.join(ROOT, run_dir)
+        man = os.path.join(run_dir, "manifest.json")
+        if not os.path.exists(man):
+            return {"ok": False, "error": f"找不到 manifest：{man}"}
+
+        py = os.path.join(ROOT, ".venv_fea", "Scripts", "python.exe")
+        script = os.path.join(ROOT, "fea", "run_frames_batch.py")
+        if not os.path.exists(py):
+            return {"ok": False, "error": "缺少 .venv_fea（需要 ansys-mapdl-core）"}
+        env = dict(os.environ)
+        env.pop("NOLICENSECHECK", None)      # 防止 MAPDL 落到 VERIFICATION 模式
+        cmd = [py, script, "--manifest", man, "--k", str(k)]
+        if limit:
+            cmd += ["--limit", str(int(limit))]
+        t0 = time.time()
+        try:
+            proc = subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True,
+                                  text=True, encoding="utf-8", errors="replace",
+                                  timeout=7200)
+        except subprocess.TimeoutExpired:
+            return {"ok": False, "error": "仿真超时（>2 h）"}
+        res_path = os.path.join(run_dir, "fea_results.json")
+        if not os.path.exists(res_path):
+            return {"ok": False, "elapsed_s": round(time.time() - t0, 1),
+                    "error": "仿真脚本没有产出结果：" + (proc.stdout or "")[-400:]}
+        with open(res_path, encoding="utf-8") as fh:
+            summ = json.load(fh)
+        return {"ok": summ.get("n_ok", 0) > 0,
+                "n_ok": summ.get("n_ok"), "n_fail": summ.get("n_fail"),
+                "u_range": summ.get("u_max_mm"), "sigma_range": summ.get("sigma_max_mpa"),
+                "elapsed_s": summ.get("elapsed_s"),
+                "csv": self._rel(summ.get("results_csv", "")),
+                "run_dir": self._rel(run_dir),
+                "error": (proc.stderr or "")[-300:] if proc.returncode and not summ.get("n_ok") else ""}
+
+    def fmt_fea(self, r: Dict) -> str:
+        if not r.get("ok"):
+            return f"❌ 结构仿真没跑成：{r.get('error')}"
+        u, s = r["u_range"], r["sigma_range"]
+        return "\n".join([
+            f"✅ 机架静力仿真完成：成功 {r['n_ok']}，失败 {r['n_fail']}，用时 {r['elapsed_s']} s",
+            f"   变形 u_max：{u['min']:.4g} ~ {u['max']:.4g} mm（中位 {u['median']:.4g}）",
+            f"   最大应力 σ_max：{s['min']:.4g} ~ {s['max']:.4g} MPa（中位 {s['median']:.4g}）",
+            f"   结果：{r['csv']}（同目录 fea_results.json）",
+        ])
+
     def optimize_stage(self) -> str:
         return ("🎯 多目标优化阶段还没有接入这条对话链路。\n"
                 "   前置：批量有限元产出的 mass/u/σ（fea_results.csv）。\n"
@@ -398,6 +472,10 @@ class Agent:
                         "out_dir", "files", "elapsed_s", "csv")
                 return {"ok": True, **{k: lm.get(k) for k in keys
                                        if lm.get(k) is not None}}
+            if name == "run_fea":
+                return self.run_fea(args.get("run_dir"),
+                                    int(args.get("limit") or 0),
+                                    float(args.get("k") or 1.5))
             if name == "run_optimization":
                 return {"ok": False, "stage": "optimize",
                         "missing": ["批量有限元产出 mass/u/σ（fea_results.csv）",
