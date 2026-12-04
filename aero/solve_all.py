@@ -19,6 +19,11 @@ from ansys.fluent.core import launch_fluent  # noqa: E402
 
 RHO = 1.225
 
+# 分块迭代 + 阻力稳定判据
+CHUNK_ITERS = 30      # 每块迭代步数
+CHUNK_MAX = 10        # 最多 300 步
+DRAG_RTOL = 5e-3      # 阻力相对变化 < 0.5% 认为稳定
+
 
 def _suffix(name):
     try:
@@ -42,16 +47,29 @@ def solve_case(s, work, mesh, V, D):
     bc.velocity_inlet[z[5]].momentum.velocity_magnitude = V
     s.settings.solution.initialization.initialization_type = "hybrid"
     s.settings.solution.initialization.hybrid_initialize()
-    s.settings.solution.run_calculation.iterate(iter_count=300)
 
     rd = s.settings.solution.report_definitions
     if "drag" not in rd.force.get_object_names():
         rd.force.create(name="drag")
     rd.force["drag"].zones = [z[1]]
-    out = rd.compute(report_defs=["drag"])
-    force = float(out[0]["drag"][0])
+
+    # 分块迭代：每 30 步取一次机身阻力，连续两块相对变化 < 0.5% 即停
+    prev = None
+    force = None
+    converged = False
+    chunks = 0
+    for _ in range(CHUNK_MAX):
+        s.settings.solution.run_calculation.iterate(iter_count=CHUNK_ITERS)
+        chunks += 1
+        out = rd.compute(report_defs=["drag"])
+        force = float(out[0]["drag"][0])
+        if prev is not None and abs(force - prev) / max(abs(force), 1e-12) < DRAG_RTOL:
+            converged = True
+            break
+        prev = force
+
     area = math.pi * (D / 2.0 / 1000.0) ** 2
-    return force, 2.0 * force / (RHO * V * V * area)
+    return force, 2.0 * force / (RHO * V * V * area), converged, chunks
 
 
 def main():
@@ -81,13 +99,15 @@ def main():
             row = {"case": name, "L": L, "D": D, "L_over_D": round(L / D, 3),
                    "a_ratio": float(dg["a_ratio"]), "c_ratio": float(dg["c_ratio"]),
                    "n": float(dg["n"]), "V": args.v,
-                   "F_d_N": None, "Cd": None, "ok": False, "error": ""}
+                   "F_d_N": None, "Cd": None, "converged": False,
+                   "chunks": 0, "ok": False, "error": ""}
             if not os.path.exists(mesh):
                 row["error"] = "缺 mesh.msh.h5"
             else:
                 try:
-                    f, cd = solve_case(s, os.path.join(out, name), mesh, args.v, D)
-                    row.update(F_d_N=round(f, 6), Cd=round(cd, 5), ok=True)
+                    f, cd, conv, chunks = solve_case(s, os.path.join(out, name), mesh, args.v, D)
+                    row.update(F_d_N=round(f, 6), Cd=round(cd, 5),
+                               converged=conv, chunks=chunks, ok=True)
                 except Exception as exc:
                     row["error"] = str(exc)[:250]
             rows.append(row)
@@ -106,6 +126,7 @@ def main():
     summary = {"manifest": os.path.abspath(args.manifest), "V": args.v,
                "solver": "ANSYS Fluent 2D axisymmetric, SST k-omega",
                "n_ok": len(ok), "n_fail": len(rows) - len(ok),
+               "n_converged": sum(1 for r in rows if r.get("converged")),
                "Cd": ({"min": cds[0], "median": cds[len(cds)//2], "max": cds[-1]}
                       if cds else None),
                "elapsed_s": round(time.time() - t0, 1), "results_csv": csv_path,
