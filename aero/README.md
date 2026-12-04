@@ -51,3 +51,17 @@ Re = ρ V L / μ,  A_ref = π (D/2)²
 - 单例约 90 s；150 例约 3.5–4 h（每例两次 Fluent 启动）
 - 当前网格较粗（min 1.5 mm / max 40 mm，5 层 BL），Cd 比工程估算高约 30%；
   论文定稿前建议把 min 降到 0.8、BL 加到 8 层，再抽 2–3 个与文献对比。
+
+## 长会话批量（推荐）
+
+```powershell
+# 一个 meshing 会话循环全部案例
+.venv_fea\Scripts\python.exe aero\mesh_all.py --manifest <批次>\manifest.json
+# 一个 solver 会话循环全部案例
+.venv_fea\Scripts\python.exe aero\solve_all.py --manifest <批次>\manifest.json
+```
+
+- Fluent 只启动 2 次（不再是 300 次），150 例约 40–60 min。
+- 前置：`aero/gen_domains.py` 已生成 `domain.step`。
+- 已验证同一 meshing 会话可重复初始化 2D 工作流（case_0000/0001 连续通过）。
+- 注意：连续多次启动 Fluent 后，本机可能残留会话/许可证未释放；批量前先 `taskkill /F /IM fluent.exe`。
