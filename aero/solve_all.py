@@ -100,14 +100,15 @@ def main():
                    "a_ratio": float(dg["a_ratio"]), "c_ratio": float(dg["c_ratio"]),
                    "n": float(dg["n"]), "V": args.v,
                    "F_d_N": None, "Cd": None, "converged": False,
-                   "chunks": 0, "ok": False, "error": ""}
+                   "status": "error", "chunks": 0, "ok": False, "error": ""}
             if not os.path.exists(mesh):
                 row["error"] = "缺 mesh.msh.h5"
             else:
                 try:
                     f, cd, conv, chunks = solve_case(s, os.path.join(out, name), mesh, args.v, D)
                     row.update(F_d_N=round(f, 6), Cd=round(cd, 5),
-                               converged=conv, chunks=chunks, ok=True)
+                               converged=conv, chunks=chunks, ok=True,
+                               status=("converged" if conv else "not_converged"))
                 except Exception as exc:
                     row["error"] = str(exc)[:250]
             rows.append(row)
@@ -127,13 +128,25 @@ def main():
                "solver": "ANSYS Fluent 2D axisymmetric, SST k-omega",
                "n_ok": len(ok), "n_fail": len(rows) - len(ok),
                "n_converged": sum(1 for r in rows if r.get("converged")),
+               "n_not_converged": sum(1 for r in rows
+                                      if r.get("ok") and not r.get("converged")),
                "Cd": ({"min": cds[0], "median": cds[len(cds)//2], "max": cds[-1]}
                       if cds else None),
                "elapsed_s": round(time.time() - t0, 1), "results_csv": csv_path,
                "cases": rows}
     with open(os.path.join(out, "cfd_results.json"), "w", encoding="utf-8") as f:
         json.dump(summary, f, ensure_ascii=False, indent=2)
-    print(f"[solve_all] ok {len(ok)}/{len(rows)}，{summary['elapsed_s']} s -> {csv_path}")
+    conv_rows = [r for r in rows if r["ok"] and r["converged"]]
+    conv_csv = os.path.join(out, "cfd_results_converged.csv")
+    with open(conv_csv, "w", newline="", encoding="utf-8-sig") as f:
+        w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
+        w.writeheader(); w.writerows(conv_rows)
+    summary["converged_csv"] = conv_csv
+    summary["n_converged_csv"] = len(conv_rows)
+    print(f"[solve_all] ok {len(ok)}/{len(rows)}，收敛 {len(conv_rows)}，"
+          f"{summary['elapsed_s']} s")
+    print(f"[solve_all] 全部: {csv_path}")
+    print(f"[solve_all] 仅收敛（代理模型用）: {conv_csv}")
 
 
 if __name__ == "__main__":

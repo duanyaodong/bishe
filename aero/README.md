@@ -65,3 +65,10 @@ Re = ρ V L / μ,  A_ref = π (D/2)²
 - 前置：`aero/gen_domains.py` 已生成 `domain.step`。
 - 已验证同一 meshing 会话可重复初始化 2D 工作流（case_0000/0001 连续通过）。
 - 注意：连续多次启动 Fluent 后，本机可能残留会话/许可证未释放；批量前先 `taskkill /F /IM fluent.exe`。
+
+## 收敛标签与训练数据
+
+- 每例最多 300 步（10 块 × 30 步）；连续两块机身阻力相对变化 < 0.5% → `status=converged`。
+- 300 步内未稳定 → `status=not_converged`（仍记录 Cd，但不进训练集）；网格/读取失败 → `status=error`。
+- `cfd_results.csv`：全部结果（含未收敛，便于排查）。
+- `cfd_results_converged.csv`：**只含 converged 样本，代理模型训练用这份。**
