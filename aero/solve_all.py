@@ -28,7 +28,7 @@ def _suffix(name):
 
 
 def solve_case(s, work, mesh, V, D):
-    s.tui.file.read_case(mesh)
+    s.settings.file.read_case(file_name=mesh)
     s.settings.setup.general.solver.two_dim_space = "axisymmetric"
     bc = s.settings.setup.boundary_conditions
     walls = sorted(bc.get_state().get("wall", {}).keys(), key=_suffix)
