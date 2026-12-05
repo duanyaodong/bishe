@@ -1,0 +1,65 @@
+# Kriging 代理模型（surrogate/）
+
+## 文件
+
+- `kriging.py`：各向异性 Matérn 5/2 Kriging（numpy/scipy 自实现）
+  - 输入按设计边界归一化到 [0,1]；常数趋势；nugget；
+  - 极大似然 + L-BFGS-B + 多起点；
+  - 解析 LOO；模型可 `.npz` 保存/加载。
+- `train_surrogate.py`：读同一批建模/仿真结果，训练多个响应并出报告。
+
+## 数据来源
+
+```
+<run>/manifest.json                 设计参数（含 n）
+<run>/fea_results.csv               结构响应（u_max、sigma_max、eps_max、mass）
+<run>/cfd/cfd_results_converged.csv 只含收敛的 CFD Cd
+```
+
+- 只用 `converged` 的 CFD 样本；
+- 固定参数（默认 `L,D`）不参与训练；
+- 同一批仿真，网格/求解器/后处理口径一致。
+
+## 每个响应的特征集
+
+| 响应 | 候选特征 | 固定 L、D 后 |
+|---|---|---|
+| `Cd` | L、D、a_ratio、c_ratio、n | 3 维（a_ratio、c_ratio、n） |
+| `u_max_mm`、`sigma_max_mpa`、`eps_max` | wheelbase、arm_t、arm_w、D、a_ratio、c_ratio、n | 6 维（去 D） |
+| `mass_total_g` | 8 个全变量 | 6 维（去 L、D） |
+
+- 固定参数在训练前剔除；
+- 数据里零方差的特征也会被自动剔除并在报告里列出。
+
+## 验证
+
+- 15% 随机留出集 + 训练集解析 LOO；
+- 通过标准：`Q²(LOO) ≥ 0.9` 且 `留出集 MAPE ≤ 5%`；
+- 报告每个响应的 Q²、R²、RMSE、MAPE 和是否通过。
+
+## 用法
+
+```powershell
+# 训练（默认固定 L、D）
+.venv\Scripts\python.exe surrogate\train_surrogate.py ^
+    --manifest out\chat\model_batch\<批次>\manifest.json
+
+# 全 8 个变量都参与
+... --fixed ""
+
+# 只看代码是否正常（合成数据自测，不读项目样本）
+.venv\Scripts\python.exe surrogate\train_surrogate.py --synthetic
+```
+
+输出：
+
+```
+<run>/surrogate/models/<response>.npz   # 模型参数（特征、归一化、theta、mu、s2、nugget、训练数据）
+<run>/surrogate/surrogate_report.json   # 指标与通过情况
+```
+
+## 注意
+
+- 样本 <10 的响应会跳过；
+- Kriging 不适合外推，优化时只应在设计边界内使用；
+- 如果固定参数在数据里其实有变化，代码会把它当普通特征，需用 `--fixed` 显式声明。
