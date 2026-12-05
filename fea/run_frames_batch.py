@@ -38,7 +38,8 @@ MOTOR_EACH_G = 35.90
 
 FIELDS = ["case", "L", "D", "wheelbase", "a_ratio", "c_ratio", "arm_t", "arm_w",
           "mass_frame_g", "mass_total_g", "F_net_N", "u_max_mm",
-          "sigma_max_mpa", "sigma_root_mpa", "nodes", "elems", "ok", "error"]
+          "sigma_max_mpa", "sigma_root_mpa", "eps_max", "nodes", "elems",
+          "ok", "error"]
 
 
 def load_cases(manifest_path):

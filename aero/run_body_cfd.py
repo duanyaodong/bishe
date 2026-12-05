@@ -52,14 +52,14 @@ def run_case(work, L, D, ka, kc, n, V):
         t.update_boundaries_2d()
         # 机身附近加密：min 1.5 mm；远场 40 mm
         t.define_global_sizing_2d.curvature_normal_angle = 20
-        t.define_global_sizing_2d.max_size = 40.0
-        t.define_global_sizing_2d.min_size = 1.5
+        t.define_global_sizing_2d.max_size = 25.0
+        t.define_global_sizing_2d.min_size = 0.8
         t.define_global_sizing_2d.size_functions = "Curvature"
         t.define_global_sizing_2d()
         t.add_2d_boundary_layers.add_child = "yes"
         t.add_2d_boundary_layers.bl_control_name = "uniform_1"
-        t.add_2d_boundary_layers.first_layer_height = 0.2
-        t.add_2d_boundary_layers.number_of_layers = 5
+        t.add_2d_boundary_layers.first_layer_height = 0.1
+        t.add_2d_boundary_layers.number_of_layers = 8
         t.add_2d_boundary_layers.offset_method_type = "uniform"
         t.add_2d_boundary_layers.add_child_and_update(defer_update=False)
         t.generate_initial_surface_mesh.surface_2d_preferences.show_advanced_options = True

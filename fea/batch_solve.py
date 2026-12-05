@@ -92,7 +92,7 @@ def convert_batch(cases, batch_dir, timeout_s=1800):
 
 # ---------------------------------------------------------------- 阶段 2：求解
 def solve_one(mapdl, rec, L=None, d=None, wheelbase=None, k=1.5,
-              frame_smrtsize=4, fix_r=50.0):
+              frame_smrtsize=2, fix_r=50.0):
     """在已启动的 MAPDL 会话里求解一个样本（会先 clear）。
 
     几何尺寸优先用 rec 里的 L / D / wheelbase（8 维样本逐行不同）；
@@ -204,6 +204,13 @@ def solve_one(mapdl, rec, L=None, d=None, wheelbase=None, k=1.5,
         eqv = np.asarray(mapdl.post_processing.nodal_eqv_stress())
         out["u_max_mm"] = round(float(disp.max()) * 1000.0, 6)     # m → mm
         out["sigma_max_mpa"] = round(float(eqv.max()) / 1e6, 4)    # Pa → MPa
+        # 最大等效弹性应变 EPEL,EQV（无量纲，FEA 直接输出，不用 σ/E 计算）
+        try:
+            epel = np.asarray(mapdl.post_processing.nodal_elastic_eqv_strain())
+            out["eps_max"] = round(float(epel.max()), 8)
+        except Exception as exc:  # noqa: BLE001
+            out["eps_max"] = None
+            out["eps_err"] = str(exc)[:120]
 
         # 定位全模型最大应力节点（半径、轴向位置、所在区域）
         try:
