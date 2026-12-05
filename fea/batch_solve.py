@@ -92,7 +92,7 @@ def convert_batch(cases, batch_dir, timeout_s=1800):
 
 # ---------------------------------------------------------------- 阶段 2：求解
 def solve_one(mapdl, rec, L=None, d=None, wheelbase=None, k=1.5,
-              frame_smrtsize=2, fix_r=50.0):
+              frame_smrtsize=2, fix_r=50.0, elem_size=None):
     """在已启动的 MAPDL 会话里求解一个样本（会先 clear）。
 
     几何尺寸优先用 rec 里的 L / D / wheelbase（8 维样本逐行不同）；
@@ -148,7 +148,11 @@ def solve_one(mapdl, rec, L=None, d=None, wheelbase=None, k=1.5,
         mapdl.mp("PRXY", 1, PLA_NU)
         mapdl.mp("DENS", 1, PLA_RHO * 1e9)   # t/mm³ → t/m³
         mapdl.mshape(1, "3D")
-        mapdl.smrtsize(int(frame_smrtsize))
+        if elem_size:
+            mapdl.allsel()
+            mapdl.esize(float(elem_size))   # 固定单元尺寸，便于按比例细化
+        else:
+            mapdl.smrtsize(int(frame_smrtsize))
         mapdl.vmesh("ALL")
         mapdl.run("NUMMRG,NODE,1e-4")
         mapdl.run("NUMCMP,NODE")
@@ -203,6 +207,17 @@ def solve_one(mapdl, rec, L=None, d=None, wheelbase=None, k=1.5,
         disp = np.asarray(mapdl.post_processing.nodal_displacement("NORM"))
         eqv = np.asarray(mapdl.post_processing.nodal_eqv_stress())
         out["u_max_mm"] = round(float(disp.max()) * 1000.0, 6)     # m → mm
+        # 电机座中心点的局部位移（比全局最大更稳定）
+        try:
+            coords = np.asarray(mapdl.mesh.nodes, dtype=float)
+            cy = rm * math.cos(math.radians(45.0))
+            cz = rm * math.sin(math.radians(45.0))
+            target = np.array([x_mid * S, cy * S, cz * S])
+            idx = int(np.argmin(((coords - target) ** 2).sum(axis=1)))
+            out["u_tip_mm"] = round(float(disp[idx]) * 1000.0, 6)
+        except Exception as exc:  # noqa: BLE001
+            out["u_tip_mm"] = None
+            out["u_tip_err"] = str(exc)[:100]
         out["sigma_max_mpa"] = round(float(eqv.max()) / 1e6, 4)    # Pa → MPa
         # 最大等效弹性应变 EPEL,EQV（无量纲，FEA 直接输出，不用 σ/E 计算）
         try:
@@ -243,7 +258,14 @@ def solve_one(mapdl, rec, L=None, d=None, wheelbase=None, k=1.5,
             mask = in_thk & (rr >= 55.0 * S) & (rr <= 95.0 * S)
             if mask.any() and eqv.size == mask.size:
                 out["sigma_root_mpa"] = round(float(eqv[mask].max()) / 1e6, 4)
+                out["sigma_avg_mpa"] = round(float(eqv[mask].mean()) / 1e6, 4)
                 out["root_nodes"] = int(mask.sum())
+            # 同区域的等效弹性应变（非奇异判据用）
+            if mask.any():
+                epel = np.asarray(mapdl.post_processing.nodal_elastic_eqv_strain())
+                if epel.size == mask.size:
+                    out["eps_root"] = round(float(epel[mask].max()), 8)
+                    out["eps_avg"] = round(float(epel[mask].mean()), 8)
         except Exception as e:  # noqa: BLE001
             out["sigma_root_err"] = str(e)[:120]
         out["ok"] = True

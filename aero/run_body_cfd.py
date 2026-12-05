@@ -52,8 +52,8 @@ def run_case(work, L, D, ka, kc, n, V):
         t.update_boundaries_2d()
         # 机身附近加密：min 1.5 mm；远场 40 mm
         t.define_global_sizing_2d.curvature_normal_angle = 20
-        t.define_global_sizing_2d.max_size = 25.0
-        t.define_global_sizing_2d.min_size = 0.8
+        t.define_global_sizing_2d.max_size = 21.0
+        t.define_global_sizing_2d.min_size = 0.70
         t.define_global_sizing_2d.size_functions = "Curvature"
         t.define_global_sizing_2d()
         t.add_2d_boundary_layers.add_child = "yes"
