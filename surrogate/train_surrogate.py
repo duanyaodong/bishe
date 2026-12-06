@@ -48,7 +48,7 @@ def _bounds_for(feats):
         return None
 
 
-def load_rows(manifest, fea_csv, cfd_csv, fixed):
+def load_rows(manifest, fea_csv, cd_csv, fixed, empirical=False):
     man = json.load(open(manifest, encoding="utf-8-sig"))
     run_dir = man.get("run_dir") or os.path.dirname(os.path.abspath(manifest))
     designs = {c["case"]: c["design"] for c in man.get("cases", []) if c.get("ok")}
@@ -59,12 +59,17 @@ def load_rows(manifest, fea_csv, cfd_csv, fixed):
             continue
         fea[r["case"]] = r
     cfd = {}
-    if cfd_csv and os.path.exists(cfd_csv):
-        for r in csv.DictReader(open(cfd_csv, encoding="utf-8-sig")):
-            ok = str(r.get("ok", "")).lower() == "true"
-            conv = str(r.get("converged", "")).lower() == "true" or r.get("status") == "converged"
-            if ok and conv:
-                cfd[r["case"]] = r
+    if cd_csv and os.path.exists(cd_csv):
+        for r in csv.DictReader(open(cd_csv, encoding="utf-8-sig")):
+            if empirical:
+                if r.get("Cd"):
+                    cfd[r["case"]] = r
+            else:
+                ok = str(r.get("ok", "")).lower() == "true"
+                conv = (str(r.get("converged", "")).lower() == "true"
+                        or r.get("status") == "converged")
+                if ok and conv:
+                    cfd[r["case"]] = r
 
     rows = []
     for case, dg in designs.items():
@@ -145,7 +150,10 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--manifest", default="")
     ap.add_argument("--fea", default="")
-    ap.add_argument("--cfd", default="")
+    ap.add_argument("--cd-file", default="",
+                    help="Cd 文件（CFD 收敛结果或经验公式结果）")
+    ap.add_argument("--empirical", action="store_true",
+                    help="Cd 来自经验公式（不做 converged 过滤）")
     ap.add_argument("--out", default="")
     ap.add_argument("--fixed", default="L,D", help="固定参数，逗号分隔")
     ap.add_argument("--test-frac", type=float, default=0.15)
@@ -166,12 +174,17 @@ def main():
     run_dir = os.path.dirname(os.path.abspath(args.manifest))
     args.out = os.path.abspath(args.out or os.path.join(run_dir, "surrogate"))
     args.fea = args.fea or os.path.join(run_dir, "fea_results.csv")
-    args.cfd = args.cfd or os.path.join(run_dir, "cfd", "cfd_results_converged.csv")
+    if not args.cd_file:
+        args.cd_file = (os.path.join(run_dir, "cd_empirical.csv") if args.empirical
+                        else os.path.join(run_dir, "cfd", "cfd_results_converged.csv"))
     fixed = [s.strip() for s in args.fixed.split(",") if s.strip()]
 
-    rows, _ = load_rows(args.manifest, args.fea, args.cfd, fixed)
+    rows, _ = load_rows(args.manifest, args.fea, args.cd_file, fixed,
+                        empirical=args.empirical)
     print(f"数据: {len(rows)} 例；固定参数 {fixed}；输出 {args.out}")
     report = {"manifest": os.path.abspath(args.manifest),
+              "cd_file": os.path.abspath(args.cd_file),
+              "cd_source": "empirical" if args.empirical else "cfd_converged",
               "fixed": fixed, "rows": len(rows), "responses": {}}
     for name in FEATURES:
         if not any(r.get(name) is not None for r in rows):

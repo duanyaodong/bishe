@@ -72,3 +72,14 @@ Re = ρ V L / μ,  A_ref = π (D/2)²
 - 300 步内未稳定 → `status=not_converged`（仍记录 Cd，但不进训练集）；网格/读取失败 → `status=error`。
 - `cfd_results.csv`：全部结果（含未收敛，便于排查）。
 - `cfd_results_converged.csv`：**只含 converged 样本，代理模型训练用这份。**
+
+## 经验公式批量 Cd（替代 CFD，供代理训练）
+
+```powershell
+.venv\Scripts\python.exe aero\empirical_cd.py ^
+    --manifest <批次>\manifest.json --v 30
+# -> <批次>\cd_empirical.csv（150 行，含 Cd/Re/Cf/湿面积/形状因子）
+```
+
+- 公式：ITTC-1957 摩擦 + Hoerner 回转体形状因子；
+- 输出列带 `status=empirical`、`source=Hoerner+ITTC`，训练脚本用 `--empirical` 读取时不做 converged 过滤。

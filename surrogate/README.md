@@ -63,3 +63,20 @@
 - 样本 <10 的响应会跳过；
 - Kriging 不适合外推，优化时只应在设计边界内使用；
 - 如果固定参数在数据里其实有变化，代码会把它当普通特征，需用 `--fixed` 显式声明。
+
+## 用经验公式 Cd 训练（不跑 CFD）
+
+```powershell
+# 1) 生成 150 个经验 Cd
+.venv\Scripts\python.exe aero\empirical_cd.py ^
+    --manifest out\chat\model_batch\<批次>\manifest.json
+
+# 2) 训练（Cd 读经验文件，不做 converged 过滤）
+.venv\Scripts\python.exe surrogate\train_surrogate.py ^
+    --manifest out\chat\model_batch\<批次>\manifest.json ^
+    --empirical --cd-file out\chat\model_batch\<批次>\cd_empirical.csv
+```
+
+- `--empirical`：Cd 来自经验公式；
+- 不加则默认读 `cfd\cfd_results_converged.csv`（要求 converged）；
+- 经验 Cd 是确定性函数，Kriging 对 Cd 的 Q² 通常接近 1，这是正常的。
