@@ -77,6 +77,9 @@ class Kriging:
         self.xlo, self.xspan = lo, span
         Xs = (X - lo) / span
 
+        self.y_std = float(np.std(y, ddof=1)) if len(y) > 1 else 1.0
+        if self.y_std < 1e-12:
+            self.y_std = 1.0
         self.log_used = bool(self.log_y and np.all(y > 0))
         z = np.log(y) if self.log_used else y.copy()
         self.ym, self.ys = float(z.mean()), float(z.std(ddof=1))
@@ -174,6 +177,7 @@ class Kriging:
                  log_y=np.array([int(self.log_y)]),
                  log_used=np.array([int(getattr(self, "log_used", False))]),
                  ym=np.array([self.ym]), ys=np.array([self.ys]),
+                 y_std=np.array([getattr(self, "y_std", 1.0)]),
                  Xs=self.Xs, z=self.z)
 
     @classmethod
@@ -186,6 +190,7 @@ class Kriging:
         obj.theta = d["theta"]
         obj.beta = d["beta"]
         obj.s2 = float(d["s2"][0])
+        obj.y_std = float(d["y_std"][0]) if "y_std" in d else 1.0
         obj.ym = float(d["ym"][0])
         obj.ys = float(d["ys"][0])
         obj.Xs, obj.z = d["Xs"], d["z"]

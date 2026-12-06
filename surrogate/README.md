@@ -95,3 +95,27 @@
 - `--accept-metric mape|medape`：默认 `medape`；报告同时给 MAPE、MedAPE、P90APE。
 
 FEA 的 `u_max_mm` 已改为**电机座中心位移**；全局最大位移保留在 `u_max_global_mm`。
+
+## 自适应加点（多响应加权 MMSE + 距离）
+
+```powershell
+.venv\Scripts\python.exe surrogate\infill.py ^
+    --manifest <批次>\manifest.json ^
+    --models <批次>\surrogate_v4\models ^
+    --n 30
+# -> <批次>\infill\infill_points.csv
+```
+
+准则：
+
+```
+score(x) = Σ w_i·s_i(x)/σ_i + 0.2·d_existing(x) + 0.3·d_selected(x)
+```
+
+- `s_i`：各 Kriging 预测标准差；`σ_i`：训练集原始标准差；
+- `--aggregate sum|max`：加权和或最差响应；
+- `--weights "Cd=0.15,u_max_mm=0.2,..."`：响应权重；
+- `--lambda` / `--lambda-batch`：已有样本/已选点距离权重；
+- Cd 也参与（当前经验 Cd 的 std≈0，不会挤占点位；后续换 CFD Cd 后会自动生效）。
+
+输出每行是完整 8 变量设计点，可直接送去 FEA/CFD。
