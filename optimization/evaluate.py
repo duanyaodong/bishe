@@ -1,0 +1,208 @@
+# -*- coding: utf-8 -*-
+"""评价 NSGA-II 结果：归一化 HV、IGD、Spacing、边界聚集比例、几何约束可行率。
+
+- HV：目标归一化后 Monte Carlo 估计（4 目标也适用）；
+- IGD：需要参考前沿；可用 --reference CSV，或用 --models 采样生成参考前沿；
+- Spacing：归一化目标空间中最近邻 L1 距离的标准差；
+- 边界聚集：任一变量贴上下界的 Pareto 点比例；
+- 可行率：对每个 Pareto 点跑 geom_guard 的 13 条硬约束。
+"""
+import argparse
+import csv
+import json
+import math
+import os
+import sys
+
+import numpy as np
+from scipy.spatial.distance import cdist
+from scipy.stats import qmc
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.join(ROOT, "surrogate"))
+from kriging import Kriging  # noqa: E402
+
+ALL8 = ["L", "D", "wheelbase", "a_ratio", "c_ratio", "n", "arm_t", "arm_w"]
+DEFAULT_OBJ = ["Cd", "sigma_max_mpa", "eps_max", "mass_total_g"]
+
+
+def nondominated(F):
+    n = len(F)
+    keep = np.ones(n, bool)
+    for i in range(n):
+        if not keep[i]:
+            continue
+        dom = np.all(F <= F[i], axis=1) & np.any(F < F[i], axis=1)
+        keep[dom] = False
+    return F[keep]
+
+
+def hv_mc(F, ref, n=300000, seed=0):
+    """F 已归一化到 [0,1]，ref 为参考点（各维 >=1）。"""
+    rng = np.random.default_rng(seed)
+    U = rng.random((n, F.shape[1])) * ref
+    dominated = np.zeros(n, bool)
+    for f in F:
+        dominated |= np.all(f <= U, axis=1)
+    vol = float(np.prod(ref))
+    return float(dominated.mean() * vol / vol)  # 归一化到 [0,1]
+
+
+def spacing(F):
+    if len(F) < 2:
+        return 0.0
+    D = cdist(F, F, "cityblock")
+    np.fill_diagonal(D, np.inf)
+    d = D.min(axis=1)
+    return float(np.sqrt(np.sum((d - d.mean()) ** 2) / (len(d) - 1)))
+
+
+def ige(F, R):
+    """IGD：参考前沿 R 中每个点到 F 的最近距离均值（归一化空间）。"""
+    if len(R) == 0 or len(F) == 0:
+        return None
+    D = cdist(R, F)
+    return float(D.min(axis=1).mean())
+
+
+def build_reference(models, objectives, var_cols, fixed, bounds, n, seed):
+    lo = np.array([bounds[c][0] for c in var_cols], float)
+    hi = np.array([bounds[c][1] for c in var_cols], float)
+    U = qmc.LatinHypercube(d=len(var_cols), seed=seed).random(n)
+    X = lo + U * (hi - lo)
+    full = []
+    for row in X:
+        d = dict(fixed)
+        d.update({c: row[k] for k, c in enumerate(var_cols)})
+        full.append([d[c] for c in ALL8])
+    X8 = np.array(full)
+    F = np.column_stack([
+        models[o].predict(X8[:, [ALL8.index(f) for f in models[o].features]])
+        for o in objectives
+    ])
+    F = np.maximum(F, 0.0)
+    return nondominated(F)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--pareto", required=True)
+    ap.add_argument("--manifest", default="")
+    ap.add_argument("--models", default="", help="用于生成参考前沿（可选）")
+    ap.add_argument("--reference", default="", help="参考前沿 CSV（可选）")
+    ap.add_argument("--objectives", default=",".join(DEFAULT_OBJ))
+    ap.add_argument("--ref-samples", type=int, default=5000)
+    ap.add_argument("--mc", type=int, default=300000)
+    ap.add_argument("--bound-tol", type=float, default=1e-6)
+    ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--out", default="")
+    args = ap.parse_args()
+    objectives = [s.strip() for s in args.objectives.split(",") if s.strip()]
+    out = os.path.abspath(args.out or os.path.join(os.path.dirname(args.pareto), "metrics.json"))
+
+    rows = list(csv.DictReader(open(args.pareto, encoding="utf-8-sig")))
+    if not rows:
+        raise SystemExit("Pareto 为空")
+    F = np.array([[float(r[o]) for o in objectives] for r in rows])
+
+    # 变量边界
+    try:
+        import doe
+        bounds = {c: doe.BOUND[c] for c in ALL8}
+    except Exception:
+        bounds = {c: (min(float(r[c]) for r in rows), max(float(r[c]) for r in rows))
+                  for c in ALL8}
+    var_cols = [c for c in ALL8 if bounds[c][1] - bounds[c][0] > 1e-9]
+    fixed = {c: float(rows[0][c]) for c in ALL8 if c not in var_cols}
+
+    # 归一化：ideal/nadir 来自 Pareto + 参考前沿（若有）
+    ref_F = None
+    if args.reference:
+        rr = list(csv.DictReader(open(args.reference, encoding="utf-8-sig")))
+        ref_F = np.array([[float(r[o]) for o in objectives] for r in rr])
+        ref_F = nondominated(ref_F)
+    elif args.models:
+        models = {}
+        for f in os.listdir(args.models):
+            if f.endswith(".npz"):
+                models[f[:-4]] = Kriging.load(os.path.join(args.models, f))
+        missing = [o for o in objectives if o not in models]
+        if missing:
+            raise SystemExit(f"模型缺目标：{missing}")
+        ref_F = build_reference(models, objectives, var_cols, fixed, bounds,
+                                args.ref_samples, args.seed)
+
+    allF = F if ref_F is None else np.vstack([F, ref_F])
+    ideal = allF.min(0)
+    nadir = allF.max(0)
+    span = np.maximum(nadir - ideal, 1e-12)
+    Fn = (F - ideal) / span
+    ref_point = np.full(len(objectives), 1.1)
+    hv = hv_mc(Fn, ref_point, args.mc, args.seed)
+
+    if ref_F is not None:
+        Rn = (ref_F - ideal) / span
+        igd = ige(Fn, Rn)
+    else:
+        Rn = None
+        igd = None
+
+    sp = spacing(Fn)
+
+    # 边界聚集
+    active = []
+    for r in rows:
+        hit = []
+        for c in var_cols:
+            lo, hi = bounds[c]
+            s = max(hi - lo, 1e-12)
+            x = float(r[c])
+            if abs(x - lo) <= args.bound_tol * s or abs(x - hi) <= args.bound_tol * s:
+                hit.append(c)
+        active.append(hit)
+    boundary_ratio = sum(1 for h in active if h) / len(rows)
+
+    # 几何约束可行率
+    sys.path.insert(0, os.path.join(ROOT, "sampling"))
+    import geom_guard
+    ok_cnt = 0
+    viol = {}
+    for r in rows:
+        s = {"L": float(r["L"]), "D": float(r["D"]), "W": float(r["wheelbase"]),
+             "Ka": float(r["a_ratio"]), "Kc": float(r["c_ratio"]),
+             "n": float(r["n"]), "arm_t": float(r["arm_t"]), "arm_w": float(r["arm_w"])}
+        res = geom_guard.check(s)
+        if res.get("ok"):
+            ok_cnt += 1
+        else:
+            for v in res.get("violations", []):
+                k = v.get("name") or v.get("tag") or "unknown"
+                viol[k] = viol.get(k, 0) + 1
+
+    metrics = {
+        "pareto": os.path.abspath(args.pareto), "n": len(rows),
+        "objectives": objectives,
+        "ideal": dict(zip(objectives, np.round(ideal, 6))),
+        "nadir": dict(zip(objectives, np.round(nadir, 6))),
+        "HV": round(hv, 6),
+        "IGD": None if igd is None else round(igd, 6),
+        "spacing": round(sp, 6),
+        "boundary_ratio": round(boundary_ratio, 4),
+        "boundary_vars": {c: sum(1 for h in active if c in h) for c in var_cols},
+        "feasibility_rate": round(ok_cnt / len(rows), 4),
+        "violation_counts": viol,
+        "reference": ("csv" if args.reference else ("models" if args.models else None)),
+        "n_reference": (0 if ref_F is None else len(ref_F)),
+    }
+    with open(out, "w", encoding="utf-8") as f:
+        json.dump(metrics, f, ensure_ascii=False, indent=2)
+    print(f"[eval] n={metrics['n']} HV={metrics['HV']} IGD={metrics['IGD']} "
+          f"spacing={metrics['spacing']}")
+    print(f"[eval] 边界聚集={metrics['boundary_ratio']:.1%} "
+          f"可行率={metrics['feasibility_rate']:.1%} 违例={viol}")
+    print(f"[eval] -> {out}")
+
+
+if __name__ == "__main__":
+    main()

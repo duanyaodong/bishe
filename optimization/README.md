@@ -23,3 +23,25 @@
 
 - 只从 `surrogate/` **读取**训练好的 `.npz` 模型（`Kriging.load`）；
 - 不改写代理模型代码；模型更新只需重新训练并传新的 `--models`。
+
+## 结果评价（optimization/evaluate.py）
+
+```powershell
+.venv\Scripts\python.exe optimization\evaluate.py ^
+    --pareto <run>\merged\optimization_v6\pareto_front.csv ^
+    --models <run>\merged\surrogate_v6\models ^
+    --ref-samples 5000 --mc 200000
+```
+
+输出 `metrics.json`：
+
+| 指标 | 含义 |
+|---|---|
+| `HV` | 归一化超体积，Monte Carlo 估计（4 目标适用），越大越好 |
+| `IGD` | 参考前沿到 Pareto 的平均最近距离，越小越好；参考前沿由 5000 个代理采样点的非支配集生成 |
+| `spacing` | 归一化目标空间最近邻 L1 距离的标准差，越小越均匀 |
+| `boundary_ratio` | 任一变量贴上下界的 Pareto 点比例 |
+| `feasibility_rate` | 对每个 Pareto 点跑 `geom_guard` 13 条硬约束的通过率 |
+| `violation_counts` | 违反的约束及次数 |
+
+注意：HV/IGD 计算时参考点取各目标最差值的 1.1 倍；IGD 的参考前沿是**代理模型生成**的，不是真实物理前沿。
