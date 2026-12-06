@@ -87,3 +87,11 @@
 - `--empirical` 只是**临时低保真通道**，用于先把代理模型、NSGA-II、EI 链路调通；
 - 用经验 Cd 训练出的模型在 `surrogate_report.json` 里标 `"provisional": true`；
 - 最终模型应以 `cfd/cfd_results_converged.csv`（不加 `--empirical`）训练为准。
+
+## 训练选项（2026-12-06）
+
+- `--trend auto|constant|linear`：默认 `auto`，按 LOO Q² 自动选常数/线性趋势；
+- `--mass-4d`：mass 只用 4 维（wheelbase、arm_t、arm_w、n）；
+- `--accept-metric mape|medape`：默认 `medape`；报告同时给 MAPE、MedAPE、P90APE。
+
+FEA 的 `u_max_mm` 已改为**电机座中心位移**；全局最大位移保留在 `u_max_global_mm`。

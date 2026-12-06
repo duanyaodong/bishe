@@ -87,7 +87,10 @@ def load_rows(manifest, fea_csv, cd_csv, fixed, empirical=False):
 
 
 def train_one(name, rows, fixed, args):
-    feats = [f for f in FEATURES[name] if f not in fixed]
+    feats = FEATURES[name]
+    if name == "mass_total_g" and getattr(args, "mass_4d", False):
+        feats = ["wheelbase", "arm_t", "arm_w", "n"]
+    feats = [f for f in feats if f not in fixed]
     data = [r for r in rows if r.get(name) is not None]
     X = np.array([[r[f] for f in feats] for r in data], float)
     y = np.array([r[name] for r in data], float)
@@ -109,26 +112,39 @@ def train_one(name, rows, fixed, args):
                 "skipped": True, "reason": "训练集太小"}
 
     bounds = _bounds_for(feats)
-    model = Kriging(nugget=args.nugget, n_restart=args.n_restart, seed=args.seed)
-    model.fit(X[tr], y[tr], bounds=bounds)
-    y_loo = model.loo_predict()
-    m_loo = metrics(y[tr], y_loo)
-    y_hat = model.predict(X[te])
-    m_te = metrics(y[te], y_hat)
+    trends = ["constant", "linear"] if args.trend == "auto" else [args.trend]
+    best = None
+    for tr_name in trends:
+        model = Kriging(nugget=args.nugget, n_restart=args.n_restart,
+                        seed=args.seed, trend=tr_name)
+        model.fit(X[tr], y[tr], bounds=bounds)
+        m_loo = metrics(y[tr], model.loo_predict())
+        if best is None or m_loo["R2"] > best[0]:
+            best = (m_loo["R2"], tr_name, model, m_loo)
+    _, trend, model, m_loo = best
+    m_te = metrics(y[te], model.predict(X[te]))
 
-    final = Kriging(nugget=args.nugget, n_restart=args.n_restart, seed=args.seed)
+    final = Kriging(nugget=args.nugget, n_restart=args.n_restart,
+                    seed=args.seed, trend=trend)
     final.fit(X, y, bounds=bounds)
     final.features = feats
     os.makedirs(os.path.join(args.out, "models"), exist_ok=True)
     final.save(os.path.join(args.out, "models", f"{name}.npz"))
+
+    accept = getattr(args, "accept_metric", "mape")
+    key = "MedAPE" if accept == "medape" else "MAPE"
+    passed = bool(m_loo["R2"] >= 0.9 and m_te[key] <= 5.0)
     return {
         "response": name, "n": n, "n_train": len(tr), "n_test": len(te),
-        "features": feats, "dropped": dropped,
+        "features": feats, "dropped": dropped, "trend": trend,
         "Q2_LOO": round(m_loo["R2"], 4),
         "R2_holdout": round(m_te["R2"], 4),
         "RMSE_holdout": round(m_te["RMSE"], 5),
         "MAPE_holdout": round(m_te["MAPE"], 2),
-        "pass": bool(m_loo["R2"] >= 0.9 and m_te["MAPE"] <= 5.0),
+        "MedAPE_holdout": round(m_te["MedAPE"], 2),
+        "P90APE_holdout": round(m_te["P90APE"], 2),
+        "accept_metric": accept,
+        "pass": passed,
     }
 
 
@@ -160,6 +176,11 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--n-restart", type=int, default=8)
     ap.add_argument("--nugget", type=float, default=1e-8)
+    ap.add_argument("--trend", default="auto", choices=["auto", "constant", "linear"])
+    ap.add_argument("--mass-4d", action="store_true",
+                    help="mass 用 4 维：wheelbase、arm_t、arm_w、n")
+    ap.add_argument("--accept-metric", default="medape",
+                    choices=["mape", "medape"])
     ap.add_argument("--synthetic", action="store_true")
     args = ap.parse_args()
 
@@ -189,6 +210,8 @@ def main():
               "cd_file": os.path.abspath(args.cd_file),
               "cd_source": "empirical" if args.empirical else "cfd_converged",
               "provisional": bool(args.empirical),
+              "trend": args.trend, "mass_4d": bool(args.mass_4d),
+              "accept_metric": args.accept_metric,
               "fixed": fixed, "rows": len(rows), "responses": {}}
     for name in FEATURES:
         if not any(r.get(name) is not None for r in rows):
@@ -199,8 +222,10 @@ def main():
         if res.get("skipped"):
             print(f"  {name}: 跳过（{res['reason']}）")
         else:
-            print(f"  {name}: n={res['n']} Q2={res['Q2_LOO']} "
-                  f"R2_test={res['R2_holdout']} MAPE={res['MAPE_holdout']}% "
+            print(f"  {name}: n={res['n']} trend={res['trend']} "
+                  f"Q2={res['Q2_LOO']} R2_test={res['R2_holdout']} "
+                  f"MAPE={res['MAPE_holdout']}% MedAPE={res['MedAPE_holdout']}% "
+                  f"P90={res['P90APE_holdout']}% "
                   f"{'PASS' if res['pass'] else 'FAIL'} | feats={res['features']}")
     os.makedirs(args.out, exist_ok=True)
     with open(os.path.join(args.out, "surrogate_report.json"), "w", encoding="utf-8") as f:

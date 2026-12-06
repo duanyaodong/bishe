@@ -95,3 +95,20 @@
 - 经验公式（ITTC+Hoerner）是**临时低保真通道**，只用于代理模型/NSGA-II 链路调试；
 - 训练报告记录 `cd_source`，经验 Cd 模型标 `provisional=true`；
 - 最终论文数据以 CFD converged 样本为准，经验公式仅作对照/补充。
+
+## 8. 首轮训练结果（2026-12-06，120 样本，经验 Cd）
+
+- FEA 输出 `u_max_mm` 改为电机座中心位移（全局最大另存 `u_max_global_mm`）；
+- 120 例细网格 FEA 重跑 231 s；u_tip 0.00519~0.07619 mm（14.7×）；
+- Kriging 默认 `--trend auto`，四个响应都选中线性趋势；
+- mass 6 维（含 Ka/Kc/n）优于 4 维（Q² 0.748 vs 0.443）。
+
+| 响应 | trend | Q²(LOO) | MedAPE | P90APE | 结论 |
+|---|---|---|---:|---:|---|
+| Cd（经验） | linear | 1.000 | 0.0% | 0.0% | PASS（provisional） |
+| u_max | linear | 0.956 | 12.3% | 29.8% | FAIL |
+| σ_max | linear | 0.910 | 8.3% | 23.9% | FAIL |
+| ε_max | linear | 0.897 | 13.4% | 27.2% | FAIL |
+| mass（6 维） | linear | 0.748 | 1.3% | 7.8% | FAIL（Q² 不足） |
+
+结论：120 样本对 Q²≥0.9 仍不够，尤其 mass；下一步应补样本/自适应加点，或把质量单独加密采样。

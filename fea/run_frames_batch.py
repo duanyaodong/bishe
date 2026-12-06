@@ -38,7 +38,8 @@ MOTOR_EACH_G = 35.90
 
 FIELDS = ["case", "L", "D", "wheelbase", "a_ratio", "c_ratio", "arm_t", "arm_w",
           "mass_frame_g", "mass_total_g", "F_net_N", "u_max_mm",
-          "sigma_max_mpa", "sigma_root_mpa", "eps_max", "nodes", "elems",
+          "u_max_global_mm", "sigma_max_mpa", "sigma_root_mpa", "eps_max",
+          "nodes", "elems",
           "ok", "error"]
 
 
@@ -121,6 +122,10 @@ def main(argv=None) -> int:
     try:
         for i, c in enumerate(ready):
             out = bs.solve_one(mapdl, c, k=args.k)
+            # 输出口径：u_max_mm = 电机座中心位移；全局最大值另存 u_max_global_mm
+            out["u_max_global_mm"] = out.get("u_max_mm")
+            if out.get("u_tip_mm") is not None:
+                out["u_max_mm"] = out["u_tip_mm"]
             out.update({k: c[k] for k in ("L", "D", "wheelbase", "a_ratio",
                                           "c_ratio", "arm_t", "arm_w",
                                           "mass_frame_g", "mass_total_g")})
