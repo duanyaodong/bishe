@@ -147,3 +147,19 @@ $env:PYTHONIOENCODING="utf-8"
 ```
 
 > 多目标优化（NSGA-II）已移到 `optimization/`，见 `optimization/README.md`。
+
+## EHVI 加点（补前沿稀疏区）
+
+```powershell
+.venv\Scripts\python.exe surrogate\ehvi_infill.py ^
+    --manifest <run>\merged\manifest.json ^
+    --models <run>\merged\surrogate_v6\models ^
+    --front <run>\merged\data_front.csv ^
+    --n 30 --candidates 2000 --mc-points 2000 --mc-samples 30
+# -> <run>\merged\ehvi\ehvi_points.csv
+```
+
+- 以**已验证数据的非支配集**（`data_front.csv`，29 点）为当前前沿；
+- 对每个候选抽 S 个目标样本，MC 估计 HV 改进（EHVI）；
+- 输出完整 8 变量 + `ehvi` + 各目标均值/标准差；
+- log 模型的预测标准差已用 delta 法换算回原量纲（`sd ≈ mean · sd_log`）。

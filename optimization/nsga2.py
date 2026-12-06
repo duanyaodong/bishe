@@ -18,6 +18,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "surrogate"))
 from kriging import Kriging  # noqa: E402
+sys.path.insert(0, os.path.join(ROOT, "sampling"))
+import geom_guard  # noqa: E402
 
 ALL8 = ["L", "D", "wheelbase", "a_ratio", "c_ratio", "n", "arm_t", "arm_w"]
 DEFAULT_OBJ = ["Cd", "sigma_max_mpa", "eps_max", "mass_total_g"]
@@ -103,9 +105,27 @@ def mutate(x, lo, hi, rng, pm=None, eta=20.0):
     return np.clip(y, lo, hi)
 
 
-def evaluate(models, X, objectives, feat_idx):
+def constraint_violation(x, union, fixed):
+    d = dict(fixed)
+    d.update({c: float(v) for c, v in zip(union, x)})
+    s = {"L": d["L"], "D": d["D"], "W": d["wheelbase"],
+         "Ka": d["a_ratio"], "Kc": d["c_ratio"], "n": d["n"],
+         "arm_t": d["arm_t"], "arm_w": d["arm_w"]}
+    res = geom_guard.check(s)
+    if res.get("ok"):
+        return 0.0
+    cv = 0.0
+    for v in res.get("violations", []):
+        sl = v.get("slack")
+        cv += max(0.0, -float(sl)) if sl is not None else 1.0
+    return cv + 1e-9
+
+
+def evaluate(models, X, objectives, feat_idx, union, fixed):
     Y = np.column_stack([models[o].predict(X[:, feat_idx[o]]) for o in objectives])
-    return np.maximum(Y, 0.0)   # 物理量非负兜底
+    Y = np.maximum(Y, 0.0)
+    cv = np.array([constraint_violation(x, union, fixed) for x in X])
+    return Y, cv   # 物理量非负兜底
 
 
 def main():
@@ -159,14 +179,15 @@ def main():
     d = len(union)
     sampler = qmc.LatinHypercube(d=d, seed=args.seed)
     pop = lo + sampler.random(args.pop) * (hi - lo)
-    F = evaluate(models, pop, objectives, feat_idx)
+    F, cv = evaluate(models, pop, objectives, feat_idx, union, fixed)
+    Fpen = F + 1e6 * (cv > 0)[:, None]
 
     for gen in range(args.gen):
-        fronts = fast_nds(F)
+        fronts = fast_nds(Fpen)
         rank = np.empty(len(pop), int)
         crowd = np.zeros(len(pop))
         for r, front in enumerate(fronts):
-            cd = crowding(F, front)
+            cd = crowding(Fpen, front)
             for i in front:
                 rank[i] = r
                 crowd[i] = cd[i]
@@ -179,25 +200,31 @@ def main():
             if len(off) < args.pop:
                 off.append(mutate(c2, lo, hi, rng))
         off = np.array(off[:args.pop])
-        Foff = evaluate(models, off, objectives, feat_idx)
+        Foff, cvoff = evaluate(models, off, objectives, feat_idx, union, fixed)
+        Foffpen = Foff + 1e6 * (cvoff > 0)[:, None]
         allX = np.vstack([pop, off])
         allF = np.vstack([F, Foff])
-        fronts2 = fast_nds(allF)
-        newX, newF = [], []
+        allCv = np.concatenate([cv, cvoff])
+        allFpen = np.vstack([Fpen, Foffpen])
+        fronts2 = fast_nds(allFpen)
+        newX = []
         for front in fronts2:
             if len(newX) + len(front) <= args.pop:
-                newX.extend(front); newF.extend(front)
+                newX.extend(front)
             else:
-                cd = crowding(allF, front)
+                cd = crowding(allFpen, front)
                 order = sorted(front, key=lambda i: cd[i], reverse=True)
-                take = order[:args.pop - len(newX)]
-                newX.extend(take); newF.extend(take)
+                newX.extend(order[:args.pop - len(newX)])
                 break
         pop = allX[newX]
-        F = allF[newF]
+        F = allF[newX]
+        cv = allCv[newX]
+        Fpen = allFpen[newX]
 
-    fronts = fast_nds(F)
-    front = fronts[0]
+    fronts = fast_nds(Fpen)
+    front = [i for i in fronts[0] if cv[i] <= 0]
+    if not front:
+        raise SystemExit("没有可行解：请放宽边界或检查约束")
     Fp = F[front]
     # 去重（目标值四舍五入）
     seen, keep = set(), []

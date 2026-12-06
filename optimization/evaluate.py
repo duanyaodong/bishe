@@ -38,6 +38,25 @@ def nondominated(F):
     return F[keep]
 
 
+def nondominated_fast(F):
+    """O(n·front) 增量过滤，适合 2 万点参考集。"""
+    if len(F) == 0:
+        return F
+    order = np.argsort(F[:, 0])
+    front = []
+    for i in order:
+        f = F[i]
+        if front:
+            A = np.asarray(front)
+            if np.any(np.all(A <= f, axis=1) & np.any(A < f, axis=1)):
+                continue
+            dom = np.all(f <= A, axis=1) & np.any(f < A, axis=1)
+            if dom.any():
+                front = [x for x, d in zip(front, dom) if not d]
+        front.append(f)
+    return np.asarray(front)
+
+
 def hv_mc(F, ref, n=300000, seed=0):
     """F 已归一化到 [0,1]，ref 为参考点（各维 >=1）。"""
     rng = np.random.default_rng(seed)
@@ -77,12 +96,23 @@ def build_reference(models, objectives, var_cols, fixed, bounds, n, seed):
         d.update({c: row[k] for k, c in enumerate(var_cols)})
         full.append([d[c] for c in ALL8])
     X8 = np.array(full)
+    sys.path.insert(0, os.path.join(ROOT, "sampling"))
+    import geom_guard
+    keep = []
+    for row in X8:
+        s = {"L": row[0], "D": row[1], "W": row[2], "Ka": row[3],
+             "Kc": row[4], "n": row[5], "arm_t": row[6], "arm_w": row[7]}
+        if geom_guard.check(s).get("ok"):
+            keep.append(row)
+    X8 = np.array(keep)
+    if len(X8) == 0:
+        return np.zeros((0, len(objectives)))
     F = np.column_stack([
         models[o].predict(X8[:, [ALL8.index(f) for f in models[o].features]])
         for o in objectives
     ])
     F = np.maximum(F, 0.0)
-    return nondominated(F)
+    return nondominated_fast(F)
 
 
 def main():
@@ -92,7 +122,7 @@ def main():
     ap.add_argument("--models", default="", help="用于生成参考前沿（可选）")
     ap.add_argument("--reference", default="", help="参考前沿 CSV（可选）")
     ap.add_argument("--objectives", default=",".join(DEFAULT_OBJ))
-    ap.add_argument("--ref-samples", type=int, default=5000)
+    ap.add_argument("--ref-samples", type=int, default=20000)
     ap.add_argument("--mc", type=int, default=300000)
     ap.add_argument("--bound-tol", type=float, default=1e-6)
     ap.add_argument("--seed", type=int, default=0)
@@ -101,9 +131,25 @@ def main():
     objectives = [s.strip() for s in args.objectives.split(",") if s.strip()]
     out = os.path.abspath(args.out or os.path.join(os.path.dirname(args.pareto), "metrics.json"))
 
-    rows = list(csv.DictReader(open(args.pareto, encoding="utf-8-sig")))
-    if not rows:
+    rows_all = list(csv.DictReader(open(args.pareto, encoding="utf-8-sig")))
+    if not rows_all:
         raise SystemExit("Pareto 为空")
+    sys.path.insert(0, os.path.join(ROOT, "sampling"))
+    import geom_guard
+    ok_mask, viol = [], {}
+    for r in rows_all:
+        s = {"L": float(r["L"]), "D": float(r["D"]), "W": float(r["wheelbase"]),
+             "Ka": float(r["a_ratio"]), "Kc": float(r["c_ratio"]),
+             "n": float(r["n"]), "arm_t": float(r["arm_t"]), "arm_w": float(r["arm_w"])}
+        res = geom_guard.check(s)
+        ok_mask.append(bool(res.get("ok")))
+        if not res.get("ok"):
+            for v in res.get("violations", []):
+                k = v.get("name") or v.get("tag") or "unknown"
+                viol[k] = viol.get(k, 0) + 1
+    rows = [r for r, ok in zip(rows_all, ok_mask) if ok]
+    if len(rows) < 2:
+        raise SystemExit("可行 Pareto 点不足 2 个")
     F = np.array([[float(r[o]) for o in objectives] for r in rows])
 
     # 变量边界
@@ -163,25 +209,9 @@ def main():
         active.append(hit)
     boundary_ratio = sum(1 for h in active if h) / len(rows)
 
-    # 几何约束可行率
-    sys.path.insert(0, os.path.join(ROOT, "sampling"))
-    import geom_guard
-    ok_cnt = 0
-    viol = {}
-    for r in rows:
-        s = {"L": float(r["L"]), "D": float(r["D"]), "W": float(r["wheelbase"]),
-             "Ka": float(r["a_ratio"]), "Kc": float(r["c_ratio"]),
-             "n": float(r["n"]), "arm_t": float(r["arm_t"]), "arm_w": float(r["arm_w"])}
-        res = geom_guard.check(s)
-        if res.get("ok"):
-            ok_cnt += 1
-        else:
-            for v in res.get("violations", []):
-                k = v.get("name") or v.get("tag") or "unknown"
-                viol[k] = viol.get(k, 0) + 1
-
     metrics = {
         "pareto": os.path.abspath(args.pareto), "n": len(rows),
+        "n_all": len(rows_all),
         "objectives": objectives,
         "ideal": dict(zip(objectives, np.round(ideal, 6))),
         "nadir": dict(zip(objectives, np.round(nadir, 6))),
@@ -190,7 +220,7 @@ def main():
         "spacing": round(sp, 6),
         "boundary_ratio": round(boundary_ratio, 4),
         "boundary_vars": {c: sum(1 for h in active if c in h) for c in var_cols},
-        "feasibility_rate": round(ok_cnt / len(rows), 4),
+        "feasibility_rate": round(sum(ok_mask) / len(ok_mask), 4),
         "violation_counts": viol,
         "reference": ("csv" if args.reference else ("models" if args.models else None)),
         "n_reference": (0 if ref_F is None else len(ref_F)),

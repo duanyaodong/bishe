@@ -158,7 +158,10 @@ class Kriging:
         if not return_std:
             return mean
         var_z = self.s2 * np.maximum(1.0 - np.sum((ks @ self.Kinv) * ks, axis=1), 0.0)
-        return mean, np.sqrt(var_z) * self.ys
+        std = np.sqrt(var_z) * self.ys
+        if getattr(self, "log_used", False):
+            std = std * mean   # delta 法：log 标准差 -> 原量纲标准差
+        return mean, std
 
     def loo_predict(self):
         alpha = self.Kinv @ (self.z - self.F @ self.beta)
