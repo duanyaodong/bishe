@@ -80,3 +80,10 @@
 - `--empirical`：Cd 来自经验公式；
 - 不加则默认读 `cfd\cfd_results_converged.csv`（要求 converged）；
 - 经验 Cd 是确定性函数，Kriging 对 Cd 的 Q² 通常接近 1，这是正常的。
+
+## 经验公式的定位（重要）
+
+- **CFD 部分完整保留**：`aero/mesh_all.py`、`aero/solve_all.py`、`aero/run_body_cfd.py` 都还在；
+- `--empirical` 只是**临时低保真通道**，用于先把代理模型、NSGA-II、EI 链路调通；
+- 用经验 Cd 训练出的模型在 `surrogate_report.json` 里标 `"provisional": true`；
+- 最终模型应以 `cfd/cfd_results_converged.csv`（不加 `--empirical`）训练为准。

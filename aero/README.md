@@ -83,3 +83,9 @@ Re = ρ V L / μ,  A_ref = π (D/2)²
 
 - 公式：ITTC-1957 摩擦 + Hoerner 回转体形状因子；
 - 输出列带 `status=empirical`、`source=Hoerner+ITTC`，训练脚本用 `--empirical` 读取时不做 converged 过滤。
+
+## 定位
+
+- **CFD 高保真通道保留**（mesh_all / solve_all / run_body_cfd）；
+- `empirical_cd.py` 是临时快速通道，用于代理模型/优化调试，不替代 CFD；
+- 训练报告里经验 Cd 模型会标 `provisional=true`。

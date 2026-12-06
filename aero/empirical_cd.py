@@ -1,5 +1,8 @@
 # -*- coding: utf-8 -*-
-"""empirical_cd.py —— 用经验公式快速计算 150 个机身的阻力系数（替代 CFD）。
+"""empirical_cd.py —— 经验公式快速计算机身阻力系数（临时低保真通道）。
+
+注意：CFD 部分（aero/mesh_all.py、solve_all.py 等）完整保留；本脚本只是
+在代理模型/多目标优化调试阶段替代 CFD 的快速数据源，最终模型应以 CFD 为准。
 
 公式（与 aero/body_drag_batch.py 一致）：
   Re = ρ V L / μ

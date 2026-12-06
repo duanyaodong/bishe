@@ -182,9 +182,13 @@ def main():
     rows, _ = load_rows(args.manifest, args.fea, args.cd_file, fixed,
                         empirical=args.empirical)
     print(f"数据: {len(rows)} 例；固定参数 {fixed}；输出 {args.out}")
+    if args.empirical:
+        print("注意：Cd 使用经验公式（provisional），仅用于代理/优化链路调试；"
+              "最终模型应以 CFD converged 数据训练。")
     report = {"manifest": os.path.abspath(args.manifest),
               "cd_file": os.path.abspath(args.cd_file),
               "cd_source": "empirical" if args.empirical else "cfd_converged",
+              "provisional": bool(args.empirical),
               "fixed": fixed, "rows": len(rows), "responses": {}}
     for name in FEATURES:
         if not any(r.get(name) is not None for r in rows):

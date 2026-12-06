@@ -88,3 +88,10 @@
 - FEA 默认 **smrtsize=2**；CFD 默认 **min 0.70 / max 21 mm / 8 层 BL**（已写入脚本）。
 - 下一步：同一批 120 样本（固定 L、D，6 个自由变量 ×20）跑细网格 FEA + CFD，再训练 4 个 Kriging（Cd 5 维；u/σ 6 维；mass 6 维）。
 - 特征口径：u/σ 已加入 Ka、Kc、n；固定参数（本轮 L、D）不参与训练。
+
+## 7. CFD 与经验公式的定位
+
+- CFD（2D 轴对称、收敛过滤、lev4 网格）是**高保真基准**，代码与结果保留；
+- 经验公式（ITTC+Hoerner）是**临时低保真通道**，只用于代理模型/NSGA-II 链路调试；
+- 训练报告记录 `cd_source`，经验 Cd 模型标 `provisional=true`；
+- 最终论文数据以 CFD converged 样本为准，经验公式仅作对照/补充。
