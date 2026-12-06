@@ -112,11 +112,12 @@ def train_one(name, rows, fixed, args):
                 "skipped": True, "reason": "训练集太小"}
 
     bounds = _bounds_for(feats)
+    use_log = (args.log_y == "all") or (args.log_y == "auto" and np.all(y > 0))
     trends = ["constant", "linear"] if args.trend == "auto" else [args.trend]
     best = None
     for tr_name in trends:
         model = Kriging(nugget=args.nugget, n_restart=args.n_restart,
-                        seed=args.seed, trend=tr_name)
+                        seed=args.seed, trend=tr_name, log_y=use_log)
         model.fit(X[tr], y[tr], bounds=bounds)
         m_loo = metrics(y[tr], model.loo_predict())
         if best is None or m_loo["R2"] > best[0]:
@@ -125,7 +126,7 @@ def train_one(name, rows, fixed, args):
     m_te = metrics(y[te], model.predict(X[te]))
 
     final = Kriging(nugget=args.nugget, n_restart=args.n_restart,
-                    seed=args.seed, trend=trend)
+                    seed=args.seed, trend=trend, log_y=use_log)
     final.fit(X, y, bounds=bounds)
     final.features = feats
     os.makedirs(os.path.join(args.out, "models"), exist_ok=True)
@@ -137,6 +138,7 @@ def train_one(name, rows, fixed, args):
     return {
         "response": name, "n": n, "n_train": len(tr), "n_test": len(te),
         "features": feats, "dropped": dropped, "trend": trend,
+        "log_y": bool(use_log),
         "Q2_LOO": round(m_loo["R2"], 4),
         "R2_holdout": round(m_te["R2"], 4),
         "RMSE_holdout": round(m_te["RMSE"], 5),
@@ -181,6 +183,8 @@ def main():
                     help="mass 用 4 维：wheelbase、arm_t、arm_w、n")
     ap.add_argument("--accept-metric", default="medape",
                     choices=["mape", "medape"])
+    ap.add_argument("--log-y", default="auto", choices=["auto", "all", "none"],
+                    help="正响应 log 变换；auto=全正时启用")
     ap.add_argument("--synthetic", action="store_true")
     args = ap.parse_args()
 

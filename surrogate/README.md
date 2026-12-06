@@ -145,3 +145,20 @@ $env:PYTHONIOENCODING="utf-8"
     --manifest <run>\merged\manifest.json --empirical ^
     --cd-file <run>\merged\cd_empirical.csv --out <run>\merged\surrogate
 ```
+
+## NSGA-II 多目标优化
+
+```powershell
+.venv\Scripts\python.exe surrogate\nsga2.py ^
+    --manifest <run>\merged\manifest.json ^
+    --models <run>\merged\surrogate_v6\models ^
+    --out <run>\merged\optimization_v6 ^
+    --pop 100 --gen 150 ^
+    --objectives "Cd,sigma_max_mpa,eps_max,mass_total_g"
+```
+
+- 自实现 NSGA-II（非支配排序 + 拥挤度 + SBX + 多项式变异），无 pymoo 依赖；
+- 变量：模型特征并集（本轮 6 个），固定参数（L、D）保持不变；
+- 目标默认 4 个：Cd、σ_max、ε_max、mass，全部最小化；
+- 正响应训练用 `--log-y auto`，NSGA-II 对预测值做非负兜底；
+- 输出 `pareto_front.csv`（8 变量 + 目标）、`pareto_front.json`（范围、knee、设置）。
