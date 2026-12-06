@@ -119,3 +119,29 @@ score(x) = Σ w_i·s_i(x)/σ_i + 0.2·d_existing(x) + 0.3·d_selected(x)
 - Cd 也参与（当前经验 Cd 的 std≈0，不会挤占点位；后续换 CFD Cd 后会自动生效）。
 
 输出每行是完整 8 变量设计点，可直接送去 FEA/CFD。
+
+## 把加点转成建模输入并合并批次
+
+```powershell
+# 1) infill_points.csv -> samples_infill.csv（8 列）
+.venv\Scripts\python.exe aero\infill_to_samples.py ^
+    --infill <run>\infill\infill_points.csv
+
+# 2) 建模（UTF-8 控制台）
+$env:PYTHONIOENCODING="utf-8"
+.venv\Scripts\python.exe aircraft.py --from-csv <run>\infill\samples_infill.csv ^
+    --out <run>\infill_runs
+
+# 3) FEA + 经验 Cd
+.venv_fea\Scripts\python.exe fea\run_frames_batch.py --manifest <new_run>\manifest.json
+.venv\Scripts\python.exe aero\empirical_cd.py --manifest <new_run>\manifest.json
+
+# 4) 合并原批次 + 加点批次
+.venv\Scripts\python.exe surrogate\merge_batches.py ^
+    --base <run> --infill <new_run> --out <run>\merged
+
+# 5) 重训
+.venv\Scripts\python.exe surrogate\train_surrogate.py ^
+    --manifest <run>\merged\manifest.json --empirical ^
+    --cd-file <run>\merged\cd_empirical.csv --out <run>\merged\surrogate
+```
