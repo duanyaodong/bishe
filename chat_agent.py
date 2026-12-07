@@ -97,8 +97,8 @@ TOOLS = [
     {"type": "function", "function": {
         "name": "run_fea",
         "description": "对建模产出的**机架**做静力仿真（ANSYS MAPDL）：固定中心盘、四电机座净力 + 自重，"
-                       "输出每例的 u_max 与 σ_max。默认对最近一次建模批次的全部机架；"
-                       "150 个约 10~15 分钟，先告知用户；试算可传 limit。",
+                       "输出每例的 u_max（σ/ε 已移除）。默认对最近一次建模批次的全部机架；"
+                       "240 个约 15~20 分钟，先告知用户；试算可传 limit。",
         "parameters": {"type": "object", "properties": {
             "run_dir": {"type": "string", "description": "建模批次目录；不传 = 最近一次"},
             "limit": {"type": "integer", "minimum": 1, "maximum": 500,
@@ -125,7 +125,7 @@ AGENT_GUIDE = """你是穿越机设计流程的**调度智能体**。你可以�
      再给 1~2 条修改建议（用返回的 hints）。**不要**采样、不要建模。
    - verdict=OK / UNDECIDED（后者表示要看其余变量，属正常）→ 继续第 2 步。
 2. **run_sampling**：用户给的参数当**定值**，其余参数当**变量**在上下限内采样
-   （默认 150 个，他说数量就传 n_samples）。若返回 ok=false（INFEASIBLE 等），如实报错并停止；
+   （默认 自由变量数×40，固定 L/D 时 240 个；他说数量就传 n_samples）。若返回 ok=false（INFEASIBLE 等），如实报错并停止；
    若 ok=true 但带 warnings（例如某个 GOOD 判据被定值锁死而自动降级、域体积被程序改写），
    要用一句话转述给用户，不要隐瞒。
 3. **start_modeling**：采样成功后，用返回的 csv 批量建模，**默认建全部样本**
@@ -135,7 +135,7 @@ AGENT_GUIDE = """你是穿越机设计流程的**调度智能体**。你可以�
 4. 例外：用户把 8 个参数**全部给全**、且只要一个模型 → 直接 build_model（不必采样）。
 5. **run_fea**：通常由第 3 步自动调用；用户单独说"仿真/有限元/算变形和应力"时也调它
    （默认对最近一次建模批次的全部机架；150 个约 10~15 分钟，先告知用户；
-   他只想先看几个就传 limit）。结果里报告 u_max 与 σ_max 的范围和结果文件路径。
+   他只想先看几个就传 limit）。结果里报告 u_max 的范围和结果文件路径。
 
 其它规则：
 6. 用户问"能输入什么/有哪些参数" → 调 get_parameter_spec。
@@ -157,15 +157,15 @@ HELP = """可用参数（8 个，全部可选，给几个都行）：
   ── 参数自检（不采样）──
   「前段 0.6，尾段 0.3，行不行」   → 只判定值是否矛盾；矛盾会列出约束和差值
   ── 采样 ──
-  「轴距 250，臂厚 6，臂宽不超过 20，采 150 个」
+  「轴距 250，臂厚 6，臂宽不超过 20，采 240 个」
   「把轴距改成 260，再跑一次」
   ── 建模（CAD）──
-  「L=300，D=60，建个模型」      → 先采 150 个（其余在上下限内采样），再批量建模
+  「L=300，D=60，建个模型」      → 先采 240 个（6 个自由变量×40），再批量建模
   「8 个参数全给，建一个」        → 参数齐了只建单个模型
   「把上一批样本建 5 个」         → 只建前 5 个（不说数量 = 全部，机身+机架分开导出）
   「刚才那个模型建好了吗」        → 查上次建模结果
   ── 结构仿真 ──
-  「把这批机架做有限元」          → 对最近一批机架算 u_max / σ_max（150 个约 10~15 分钟）
+  「把这批机架做有限元」          → 对最近一批机架算 u_max（σ/ε 已移除）
   ── 优化 ──
   「做多目标优化」
 
@@ -356,7 +356,7 @@ class Agent:
 
     def run_fea(self, run_dir: str = None, limit: int = 0,
                 k: float = 1.5) -> Dict:
-        """调 .venv_fea 里的批量仿真脚本，对机架算 u_max / σ_max。"""
+        """调 .venv_fea 里的批量仿真脚本，对机架算 u_max。"""
         root = os.path.join(self.out_root, "model_batch")
         if not run_dir:
             dirs = sorted(d for d in os.listdir(root)
@@ -394,7 +394,7 @@ class Agent:
             summ = json.load(fh)
         return {"ok": summ.get("n_ok", 0) > 0,
                 "n_ok": summ.get("n_ok"), "n_fail": summ.get("n_fail"),
-                "u_range": summ.get("u_max_mm"), "sigma_range": summ.get("sigma_max_mpa"),
+                "u_range": summ.get("u_max_mm"),
                 "elapsed_s": summ.get("elapsed_s"),
                 "csv": self._rel(summ.get("results_csv", "")),
                 "run_dir": self._rel(run_dir),
@@ -403,17 +403,16 @@ class Agent:
     def fmt_fea(self, r: Dict) -> str:
         if not r.get("ok"):
             return f"❌ 结构仿真没跑成：{r.get('error')}"
-        u, s = r["u_range"], r["sigma_range"]
+        u = r["u_range"]
         return "\n".join([
             f"✅ 机架静力仿真完成：成功 {r['n_ok']}，失败 {r['n_fail']}，用时 {r['elapsed_s']} s",
             f"   变形 u_max：{u['min']:.4g} ~ {u['max']:.4g} mm（中位 {u['median']:.4g}）",
-            f"   最大应力 σ_max：{s['min']:.4g} ~ {s['max']:.4g} MPa（中位 {s['median']:.4g}）",
             f"   结果：{r['csv']}（同目录 fea_results.json）",
         ])
 
     def optimize_stage(self) -> str:
         return ("🎯 多目标优化阶段还没有接入这条对话链路。\n"
-                "   前置：批量有限元产出的 mass/u/σ（fea_results.csv）。\n"
+                "   前置：批量有限元产出的 mass/u/Cd。\n"
                 "   设计：你给的定值维固定（搜索边界=[v,v]），只优化被采样补齐的那几维；\n"
                 "   接口：fea_results.csv → Kriging 代理模型 → NSGA-II → pareto.csv。")
 
@@ -480,7 +479,7 @@ class Agent:
                                     float(args.get("k") or 1.5))
             if name == "run_optimization":
                 return {"ok": False, "stage": "optimize",
-                        "missing": ["批量有限元产出 mass/u/σ（fea_results.csv）",
+                        "missing": ["批量有限元产出 mass/u/Cd（fea_results.csv + cd_empirical.csv）",
                                     "Kriging 代理模型",
                                     "NSGA-II 多目标求解与 Pareto 筛选"],
                         "message": self.optimize_stage()}
@@ -500,6 +499,9 @@ class Agent:
                             "message": S._direct_message(dc, merged["fixed"]).replace("**", "")}
                 if args.get("n_samples"):
                     self.n = max(1, min(2000, int(args["n_samples"])))
+                else:
+                    free = max(1, 8 - len(merged["fixed"]))
+                    self.n = max(1, min(2000, free * 40))
                 # 采样成功后把参数落进 state（供下一轮沿用）
                 r = S.run(raw_json={**merged, "n_samples": self.n}, n=self.n, seed=1,
                           out_dir=os.path.join(self.out_root, "sample"), quiet=True,
@@ -595,7 +597,7 @@ class Agent:
     # ---------------------------------------------------------------- loop
     def repl(self) -> int:
         print("穿越机设计助手 · 对话入口（/help 看参数，/quit 退出）")
-        print("提示：直接说人话即可，例如「轴距 250，臂厚 6，臂宽不超过 20，先采 150 个」")
+        print("提示：直接说人话即可，例如「轴距 250，臂厚 6，臂宽不超过 20，先采 240 个」")
         while True:
             try:
                 text = input("\n你> ").strip()

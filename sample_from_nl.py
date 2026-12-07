@@ -869,7 +869,7 @@ def main(argv=None) -> int:
     ap.add_argument("--text", default="", help="用户自然语言需求")
     ap.add_argument("--json", default="", help="直接给解析后的 JSON（跳过 LLM 解析）")
     ap.add_argument("--json-file", default="", help="从文件读解析后的 JSON（PowerShell 引号更省心）")
-    ap.add_argument("--n", type=int, default=None, help="要几个样本（默认 150）")
+    ap.add_argument("--n", type=int, default=None, help="要几个样本（默认 自由变量数×40）")
     ap.add_argument("--model", default=None, help="模型名；不给用后端默认")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--out", default="", help="输出目录")
