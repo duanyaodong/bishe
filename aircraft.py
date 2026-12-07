@@ -674,15 +674,15 @@ def main(argv=None) -> int:
                     help="机身最大直径 mm（必填）")
     ap.add_argument("--wheelbase", type=float, default=None, help="轴距 mm（必填）")
     ap.add_argument("--a-ratio", type=float, default=None,
-                    help="Ka = 艏部长度 / L，范围 [0.15, 0.30]（必填）")
+                    help="Ka = 艏部长度 / L；默认 expanded 0.10–0.35（必填）")
     ap.add_argument("--c-ratio", type=float, default=None,
-                    help="Kc = 艉部长度 / L，范围 [0.15, 0.30]（必填）")
+                    help="Kc = 艉部长度 / L；默认 expanded 0.10–0.35（必填）")
     ap.add_argument("--n", type=float, default=None,
-                    help="艏部饱和度 n，范围 [1.5, 3.0]（必填）")
+                    help="艏部饱和度 n；默认 expanded 1.30–3.50（必填）")
     ap.add_argument("--arm-t", type=float, default=None,
-                    help="机臂厚度 mm，范围 [3, 15]（必填；不再按 0.03·L 派生）")
+                    help="机臂厚度 mm；默认 expanded 3–18（必填）")
     ap.add_argument("--arm-w", type=float, default=None,
-                    help="机臂宽度 mm，范围 [15, 27]（必填）")
+                    help="机臂宽度 mm；默认 expanded 15–27（必填）")
     ap.add_argument("--prop-d", type=float, default=PROP_D, help="桨直径 mm（5 寸 = 127）")
     ap.add_argument("--gap", type=float, default=MIN_GAP, help="桨叶间隙要求 mm")
     ap.add_argument("--out", default="",
