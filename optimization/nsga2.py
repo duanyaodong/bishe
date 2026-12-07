@@ -121,8 +121,12 @@ def constraint_violation(x, union, fixed):
     return cv + 1e-9
 
 
-def evaluate(models, X, objectives, feat_idx, union, fixed):
-    Y = np.column_stack([models[o].predict(X[:, feat_idx[o]]) for o in objectives])
+def evaluate(models, X, objectives, feat_idx, union, fixed, lcb_k=0.0):
+    mus, sds = [], []
+    for o in objectives:
+        mu, sd = models[o].predict(X[:, feat_idx[o]], return_std=True)
+        mus.append(mu); sds.append(sd)
+    Y = np.column_stack(mus) - lcb_k * np.column_stack(sds)
     Y = np.maximum(Y, 0.0)
     cv = np.array([constraint_violation(x, union, fixed) for x in X])
     return Y, cv   # 物理量非负兜底
@@ -136,6 +140,8 @@ def main():
     ap.add_argument("--objectives", default=",".join(DEFAULT_OBJ))
     ap.add_argument("--pop", type=int, default=100)
     ap.add_argument("--gen", type=int, default=200)
+    ap.add_argument("--lcb-k", type=float, default=1.0,
+                    help="LCB 系数：目标 = mean - k·std（0=纯均值）")
     ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args()
     objectives = [s.strip() for s in args.objectives.split(",") if s.strip()]
@@ -179,7 +185,7 @@ def main():
     d = len(union)
     sampler = qmc.LatinHypercube(d=d, seed=args.seed)
     pop = lo + sampler.random(args.pop) * (hi - lo)
-    F, cv = evaluate(models, pop, objectives, feat_idx, union, fixed)
+    F, cv = evaluate(models, pop, objectives, feat_idx, union, fixed, args.lcb_k)
     Fpen = F + 1e6 * (cv > 0)[:, None]
 
     for gen in range(args.gen):
@@ -200,7 +206,7 @@ def main():
             if len(off) < args.pop:
                 off.append(mutate(c2, lo, hi, rng))
         off = np.array(off[:args.pop])
-        Foff, cvoff = evaluate(models, off, objectives, feat_idx, union, fixed)
+        Foff, cvoff = evaluate(models, off, objectives, feat_idx, union, fixed, args.lcb_k)
         Foffpen = Foff + 1e6 * (cvoff > 0)[:, None]
         allX = np.vstack([pop, off])
         allF = np.vstack([F, Foff])
@@ -255,6 +261,7 @@ def main():
     knee = int(np.argmin(np.linalg.norm(Fn, axis=1)))
     summary = {"manifest": os.path.abspath(args.manifest), "models": args.models,
                "objectives": objectives, "pop": args.pop, "gen": args.gen,
+               "lcb_k": args.lcb_k,
                "n_front": len(rows), "features": union, "fixed": fixed,
                "knee": {k: rows[knee][k] for k in ALL8 + objectives},
                "objective_ranges": {o: {"min": round(float(Fp[:, j].min()), 6),

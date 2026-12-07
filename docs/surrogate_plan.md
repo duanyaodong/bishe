@@ -245,3 +245,12 @@
 - `surrogate/train_surrogate.py` 的 `FEATURES` 只保留 `Cd`、`u_max_mm`、`mass_total_g` 三个响应；
 - 现有旧 CSV 仍带这些列，训练脚本会忽略，不影响；
 - 新 FEA 结果列：`case,L,D,wheelbase,a_ratio,c_ratio,arm_t,arm_w,mass_frame_g,mass_total_g,F_net_N,u_max_mm,u_max_global_mm,nodes,elems,ok,error`。
+
+## 18. 按 1.docx 要求的代码落地（2026-12-07）
+
+- 样本默认值：自由变量数 × 40（固定 L/D 时 240）；maximin/分区逻辑不变；
+- 训练：5 折 × 5 次 CV，输出 R²/MAE/MedAPE 分布；残差图 + Shapiro + Spearman 诊断；
+- 优化：LCB（mean − k·std，k=1.0）；
+- 评价：新增 max_spread，与 HV/IGD/Spacing 组成四维；
+- 验证：新增 `optimization/validate_pareto.py`；min σ 不执行，用 min u 替代；
+- 详细状态见 `docs/requirements_execution.md`。

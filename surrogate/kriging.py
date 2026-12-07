@@ -39,7 +39,8 @@ def metrics(y, yhat):
         p90ape = float(np.percentile(ape, 90))
     else:
         mape = medape = p90ape = float("nan")
-    return {"R2": r2, "RMSE": rmse, "MAPE": mape,
+    mae = float(np.mean(np.abs(y - yhat)))
+    return {"R2": r2, "RMSE": rmse, "MAE": mae, "MAPE": mape,
             "MedAPE": medape, "P90APE": p90ape}
 
 

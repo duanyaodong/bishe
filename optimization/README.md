@@ -52,3 +52,19 @@
 - 评价默认 `--ref-samples 20000`，参考点先过 `geom_guard` 硬约束；
 - HV/IGD/Spacing/边界比例只在可行 Pareto 子集上计算；
 - `metrics.json` 同时给 `n_all`（原始点数）和 `n`（可行点数）。
+
+## LCB、最大 spread、验证点
+
+```powershell
+# LCB 优化（mean - k·std）
+.venv\Scripts\python.exe optimization\nsga2.py ^
+    --manifest <run>\manifest.json --models <run>\surrogate\models ^
+    --out <run>\optimization --lcb-k 1.0 --pop 200 --gen 300
+
+# 选 Pareto 验证点（min σ 已移除，用 min u 替代）
+.venv\Scripts\python.exe optimization\validate_pareto.py ^
+    --pareto <run>\optimization\pareto_front.csv
+```
+
+- `evaluate.py` 现在输出 `HV / IGD / spacing / max_spread / 边界聚集 / 可行率`；
+- `validate_pareto.py` 输出 `validation_points.csv`，并在 `validation_report.json` 记录 `min_sigma` 不执行。

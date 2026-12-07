@@ -163,3 +163,16 @@ $env:PYTHONIOENCODING="utf-8"
 - 对每个候选抽 S 个目标样本，MC 估计 HV 改进（EHVI）；
 - 输出完整 8 变量 + `ehvi` + 各目标均值/标准差；
 - log 模型的预测标准差已用 delta 法换算回原量纲（`sd ≈ mean · sd_log`）。
+
+## 5×5 交叉验证与诊断（2026-12-07）
+
+```powershell
+.venv\Scripts\python.exe surrogate\train_surrogate.py ^
+    --manifest <run>\manifest.json --empirical --cd-file <run>\cd_empirical.csv ^
+    --out <run>\surrogate --cv-folds 5 --cv-repeats 5 --log-y auto
+```
+
+- 每次随机划分 5 折，重复 5 次；输出 R²、MAE、MAPE、MedAPE 的 mean/std/min/max/P10/P90；
+- 每个响应在 `<out>/diagnostics/` 下生成残差直方图与“残差-拟合”图；
+- 报告含 Shapiro 正态性 p 值、残差绝对值与拟合值的 Spearman 相关；
+- 默认不再使用单次 15% 留出。

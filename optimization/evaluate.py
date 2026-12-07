@@ -77,6 +77,13 @@ def spacing(F):
     return float(np.sqrt(np.sum((d - d.mean()) ** 2) / (len(d) - 1)))
 
 
+def max_spread(F):
+    """归一化目标空间的最大 spread（覆盖范围）。"""
+    if len(F) == 0:
+        return 0.0
+    return float(np.linalg.norm(F.max(0) - F.min(0)))
+
+
 def ige(F, R):
     """IGD：参考前沿 R 中每个点到 F 的最近距离均值（归一化空间）。"""
     if len(R) == 0 or len(F) == 0:
@@ -203,6 +210,7 @@ def main():
         igd = None
 
     sp = spacing(Fn)
+    ms = max_spread(Fn)
 
     # 边界聚集
     active = []
@@ -226,6 +234,7 @@ def main():
         "HV": round(hv, 6),
         "IGD": None if igd is None else round(igd, 6),
         "spacing": round(sp, 6),
+        "max_spread": round(ms, 6),
         "boundary_ratio": round(boundary_ratio, 4),
         "boundary_vars": {c: sum(1 for h in active if c in h) for c in var_cols},
         "feasibility_rate": round(sum(ok_mask) / len(ok_mask), 4),
@@ -236,7 +245,7 @@ def main():
     with open(out, "w", encoding="utf-8") as f:
         json.dump(metrics, f, ensure_ascii=False, indent=2)
     print(f"[eval] n={metrics['n']} HV={metrics['HV']} IGD={metrics['IGD']} "
-          f"spacing={metrics['spacing']}")
+          f"spacing={metrics['spacing']} max_spread={metrics['max_spread']}")
     print(f"[eval] 边界聚集={metrics['boundary_ratio']:.1%} "
           f"可行率={metrics['feasibility_rate']:.1%} 违例={viol}")
     print(f"[eval] -> {out}")

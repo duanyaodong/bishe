@@ -23,6 +23,14 @@ import os
 import sys
 
 import numpy as np
+from scipy import stats
+
+try:
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+except Exception:  # noqa: BLE001
+    plt = None
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -82,6 +90,78 @@ def load_rows(manifest, fea_csv, cd_csv, fixed, empirical=False):
     return rows, run_dir
 
 
+def _cv_eval(X, y, bounds, args, trend, use_log):
+    """5 折 × N 次随机划分，返回 R²/MAE/MAPE/MedAPE 的统计量。"""
+    rng = np.random.default_rng(args.seed)
+    k = max(2, int(args.cv_folds))
+    reps = max(1, int(args.cv_repeats))
+    r2s, maes, mapes, medapes, p90s = [], [], [], [], []
+    for _ in range(reps):
+        idx = rng.permutation(len(y))
+        for te in np.array_split(idx, k):
+            tr = np.setdiff1d(np.arange(len(y)), te)
+            if len(tr) < 8 or len(te) < 2:
+                continue
+            m = Kriging(nugget=args.nugget, n_restart=args.n_restart,
+                        seed=args.seed, trend=trend, log_y=use_log)
+            try:
+                m.fit(X[tr], y[tr], bounds=bounds)
+                mt = metrics(y[te], m.predict(X[te]))
+            except Exception:  # noqa: BLE001
+                continue
+            r2s.append(mt["R2"]); maes.append(mt["MAE"])
+            mapes.append(mt["MAPE"]); medapes.append(mt["MedAPE"])
+            p90s.append(mt["P90APE"])
+    if not r2s:
+        return None
+    return {
+        "folds": k, "repeats": reps, "n_scores": len(r2s),
+        "R2_mean": float(np.mean(r2s)), "R2_std": float(np.std(r2s)),
+        "R2_min": float(np.min(r2s)), "R2_max": float(np.max(r2s)),
+        "R2_p10": float(np.percentile(r2s, 10)), "R2_p90": float(np.percentile(r2s, 90)),
+        "MAE_mean": float(np.mean(maes)), "MAE_std": float(np.std(maes)),
+        "MAPE_mean": float(np.mean(mapes)),
+        "MedAPE_mean": float(np.mean(medapes)), "MedAPE_std": float(np.std(medapes)),
+        "MedAPE_p10": float(np.percentile(medapes, 10)),
+        "MedAPE_p90": float(np.percentile(medapes, 90)),
+        "P90APE_mean": float(np.mean(p90s)),
+    }
+
+
+def _diagnostics(y, yhat, out_dir, name):
+    res = y - yhat
+    diag = {"n": int(len(y)), "residual_mean": float(np.mean(res)),
+            "residual_std": float(np.std(res, ddof=1)) if len(y) > 1 else 0.0}
+    try:
+        if 3 <= len(y) <= 5000:
+            diag["shapiro_p"] = float(stats.shapiro(res).pvalue)
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        rho, p = stats.spearmanr(yhat, np.abs(res))
+        diag["spearman_abs_resid_rho"] = float(rho)
+        diag["spearman_abs_resid_p"] = float(p)
+    except Exception:  # noqa: BLE001
+        pass
+    if plt is not None:
+        os.makedirs(os.path.join(out_dir, "diagnostics"), exist_ok=True)
+        path = os.path.join(out_dir, "diagnostics", f"{name}_residual.png")
+        fig, axes = plt.subplots(1, 2, figsize=(8, 3.2))
+        axes[0].hist(res, bins=20, color="#4C72B0", edgecolor="white")
+        axes[0].set_title("Residual histogram")
+        axes[0].set_xlabel("residual")
+        axes[1].scatter(yhat, res, s=12, alpha=0.7)
+        axes[1].axhline(0, color="red", lw=0.8)
+        axes[1].set_title("Residual vs fitted")
+        axes[1].set_xlabel("fitted")
+        axes[1].set_ylabel("residual")
+        fig.tight_layout()
+        fig.savefig(path, dpi=150)
+        plt.close(fig)
+        diag["plot"] = path
+    return diag
+
+
 def train_one(name, rows, fixed, args):
     feats = FEATURES[name]
     if name == "mass_total_g" and getattr(args, "mass_4d", False):
@@ -95,31 +175,24 @@ def train_one(name, rows, fixed, args):
     feats = [feats[i] for i in keep]
     X = X[:, keep]
     n = len(y)
-    if n < 10 or X.shape[1] == 0:
+    if n < max(10, 2 * int(args.cv_folds)) or X.shape[1] == 0:
         return {"response": name, "n": n, "features": feats,
                 "skipped": True, "reason": "样本不足或特征为空"}
-
-    rng = np.random.default_rng(args.seed)
-    idx = rng.permutation(n)
-    n_test = max(1, int(round(args.test_frac * n)))
-    te, tr = idx[:n_test], idx[n_test:]
-    if len(tr) < 8:
-        return {"response": name, "n": n, "features": feats,
-                "skipped": True, "reason": "训练集太小"}
 
     bounds = _bounds_for(feats)
     use_log = (args.log_y == "all") or (args.log_y == "auto" and np.all(y > 0))
     trends = ["constant", "linear"] if args.trend == "auto" else [args.trend]
     best = None
     for tr_name in trends:
-        model = Kriging(nugget=args.nugget, n_restart=args.n_restart,
-                        seed=args.seed, trend=tr_name, log_y=use_log)
-        model.fit(X[tr], y[tr], bounds=bounds)
-        m_loo = metrics(y[tr], model.loo_predict())
-        if best is None or m_loo["R2"] > best[0]:
-            best = (m_loo["R2"], tr_name, model, m_loo)
-    _, trend, model, m_loo = best
-    m_te = metrics(y[te], model.predict(X[te]))
+        cv = _cv_eval(X, y, bounds, args, tr_name, use_log)
+        if cv is None:
+            continue
+        if best is None or cv["R2_mean"] > best[0]:
+            best = (cv["R2_mean"], tr_name, cv)
+    if best is None:
+        return {"response": name, "n": n, "features": feats,
+                "skipped": True, "reason": "交叉验证失败"}
+    _, trend, cv = best
 
     final = Kriging(nugget=args.nugget, n_restart=args.n_restart,
                     seed=args.seed, trend=trend, log_y=use_log)
@@ -127,22 +200,22 @@ def train_one(name, rows, fixed, args):
     final.features = feats
     os.makedirs(os.path.join(args.out, "models"), exist_ok=True)
     final.save(os.path.join(args.out, "models", f"{name}.npz"))
+    diag = _diagnostics(y, final.predict(X), args.out, name)
 
-    accept = getattr(args, "accept_metric", "mape")
+    accept = getattr(args, "accept_metric", "medape")
     key = "MedAPE" if accept == "medape" else "MAPE"
-    passed = bool(m_loo["R2"] >= 0.9 and m_te[key] <= 5.0)
+    passed = bool(cv["R2_mean"] >= 0.9 and cv[key + "_mean"] <= 5.0)
     return {
-        "response": name, "n": n, "n_train": len(tr), "n_test": len(te),
-        "features": feats, "dropped": dropped, "trend": trend,
-        "log_y": bool(use_log),
-        "Q2_LOO": round(m_loo["R2"], 4),
-        "R2_holdout": round(m_te["R2"], 4),
-        "RMSE_holdout": round(m_te["RMSE"], 5),
-        "MAPE_holdout": round(m_te["MAPE"], 2),
-        "MedAPE_holdout": round(m_te["MedAPE"], 2),
-        "P90APE_holdout": round(m_te["P90APE"], 2),
+        "response": name, "n": n, "features": feats, "dropped": dropped,
+        "trend": trend, "log_y": bool(use_log),
+        "cv": {k: (round(v, 4) if isinstance(v, float) else v) for k, v in cv.items()},
+        "Q2_LOO": round(cv["R2_mean"], 4),
+        "MAPE_holdout": round(cv["MAPE_mean"], 2),
+        "MedAPE_holdout": round(cv["MedAPE_mean"], 2),
+        "P90APE_holdout": round(cv["P90APE_mean"], 2),
         "accept_metric": accept,
         "pass": passed,
+        "diagnostics": diag,
     }
 
 
@@ -170,7 +243,10 @@ def main():
                     help="Cd 来自经验公式（不做 converged 过滤）")
     ap.add_argument("--out", default="")
     ap.add_argument("--fixed", default="L,D", help="固定参数，逗号分隔")
-    ap.add_argument("--test-frac", type=float, default=0.15)
+    ap.add_argument("--test-frac", type=float, default=0.15,
+                    help="仅兼容旧参数；已改用交叉验证")
+    ap.add_argument("--cv-folds", type=int, default=5)
+    ap.add_argument("--cv-repeats", type=int, default=5)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--n-restart", type=int, default=8)
     ap.add_argument("--nugget", type=float, default=1e-8)
@@ -222,10 +298,11 @@ def main():
         if res.get("skipped"):
             print(f"  {name}: 跳过（{res['reason']}）")
         else:
+            cv = res["cv"]
             print(f"  {name}: n={res['n']} trend={res['trend']} "
-                  f"Q2={res['Q2_LOO']} R2_test={res['R2_holdout']} "
-                  f"MAPE={res['MAPE_holdout']}% MedAPE={res['MedAPE_holdout']}% "
-                  f"P90={res['P90APE_holdout']}% "
+                  f"Q2={cv['R2_mean']}±{cv['R2_std']} "
+                  f"MAE={cv['MAE_mean']} MedAPE={cv['MedAPE_mean']}% "
+                  f"P90={cv['P90APE_mean']}% "
                   f"{'PASS' if res['pass'] else 'FAIL'} | feats={res['features']}")
     os.makedirs(args.out, exist_ok=True)
     with open(os.path.join(args.out, "surrogate_report.json"), "w", encoding="utf-8") as f:

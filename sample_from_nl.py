@@ -697,8 +697,13 @@ def run(text: str = "", raw_json: Optional[Dict] = None, n: Optional[int] = None
                     "message": f"LLM 解析失败（需要云端 LLM）：{type(e).__name__}: {e}"}
     if n:
         parsed["n_samples"] = n
-    n_want = int(parsed.get("n_samples") or 150)
     fixed, ranges = parsed["fixed"], parsed["ranges"]
+    if parsed.get("n_samples"):
+        n_want = int(parsed["n_samples"])
+    else:
+        # 目标：总样本量 = 可变变量个数 × 40
+        free = [x for x in doe.NAMES if x not in fixed]
+        n_want = max(1, len(free)) * 40
 
     # ② 越界只是提示（用户要求：越界点也可能合格，不据此判错）
     oor = check_bounds(fixed, ranges)
