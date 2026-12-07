@@ -90,11 +90,12 @@ def load_rows(manifest, fea_csv, cd_csv, fixed, empirical=False):
     return rows, run_dir
 
 
-def _cv_eval(X, y, bounds, args, trend, use_log):
+def _cv_eval(X, y, bounds, args, trend, use_log, nugget=None, repeats=None):
     """5 折 × N 次随机划分，返回 R²/MAE/MAPE/MedAPE 的统计量。"""
     rng = np.random.default_rng(args.seed)
     k = max(2, int(args.cv_folds))
-    reps = max(1, int(args.cv_repeats))
+    reps = max(1, int(args.cv_repeats if repeats is None else repeats))
+    ng = args.nugget if nugget is None else nugget
     r2s, maes, mapes, medapes, p90s = [], [], [], [], []
     for _ in range(reps):
         idx = rng.permutation(len(y))
@@ -102,7 +103,7 @@ def _cv_eval(X, y, bounds, args, trend, use_log):
             tr = np.setdiff1d(np.arange(len(y)), te)
             if len(tr) < 8 or len(te) < 2:
                 continue
-            m = Kriging(nugget=args.nugget, n_restart=args.n_restart,
+            m = Kriging(nugget=ng, n_restart=args.n_restart,
                         seed=args.seed, trend=trend, log_y=use_log)
             try:
                 m.fit(X[tr], y[tr], bounds=bounds)
@@ -183,18 +184,36 @@ def train_one(name, rows, fixed, args):
     use_log = (args.log_y == "all") or (args.log_y == "auto" and np.all(y > 0))
     trends = ["constant", "linear"] if args.trend == "auto" else [args.trend]
     best = None
-    for tr_name in trends:
-        cv = _cv_eval(X, y, bounds, args, tr_name, use_log)
-        if cv is None:
-            continue
-        if best is None or cv["R2_mean"] > best[0]:
-            best = (cv["R2_mean"], tr_name, cv)
-    if best is None:
-        return {"response": name, "n": n, "features": feats,
-                "skipped": True, "reason": "交叉验证失败"}
-    _, trend, cv = best
+    if getattr(args, "nugget_cv", False):
+        grid = [1e-8, 1e-6, 1e-4, 1e-3, 3e-3, 1e-2]
+        for ng in grid:
+            for tr_name in trends:
+                cv = _cv_eval(X, y, bounds, args, tr_name, use_log,
+                              nugget=ng, repeats=min(2, args.cv_repeats))
+                if cv is None:
+                    continue
+                if best is None or cv["R2_mean"] > best[0]:
+                    best = (cv["R2_mean"], ng, tr_name)
+        if best is None:
+            return {"response": name, "n": n, "features": feats,
+                    "skipped": True, "reason": "nugget 交叉验证失败"}
+        _, nugget, trend = best
+        cv = _cv_eval(X, y, bounds, args, trend, use_log,
+                      nugget=nugget, repeats=args.cv_repeats)
+    else:
+        nugget = args.nugget
+        for tr_name in trends:
+            cv = _cv_eval(X, y, bounds, args, tr_name, use_log)
+            if cv is None:
+                continue
+            if best is None or cv["R2_mean"] > best[0]:
+                best = (cv["R2_mean"], tr_name, cv)
+        if best is None:
+            return {"response": name, "n": n, "features": feats,
+                    "skipped": True, "reason": "交叉验证失败"}
+        _, trend, cv = best
 
-    final = Kriging(nugget=args.nugget, n_restart=args.n_restart,
+    final = Kriging(nugget=nugget, n_restart=args.n_restart,
                     seed=args.seed, trend=trend, log_y=use_log)
     final.fit(X, y, bounds=bounds)
     final.features = feats
@@ -207,7 +226,7 @@ def train_one(name, rows, fixed, args):
     passed = bool(cv["R2_mean"] >= 0.9 and cv[key + "_mean"] <= 5.0)
     return {
         "response": name, "n": n, "features": feats, "dropped": dropped,
-        "trend": trend, "log_y": bool(use_log),
+        "trend": trend, "log_y": bool(use_log), "nugget": float(nugget),
         "cv": {k: (round(v, 4) if isinstance(v, float) else v) for k, v in cv.items()},
         "Q2_LOO": round(cv["R2_mean"], 4),
         "MAPE_holdout": round(cv["MAPE_mean"], 2),
@@ -250,6 +269,8 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--n-restart", type=int, default=8)
     ap.add_argument("--nugget", type=float, default=1e-8)
+    ap.add_argument("--nugget-cv", action="store_true",
+                    help="用交叉验证在网格上校准 nugget")
     ap.add_argument("--trend", default="auto", choices=["auto", "constant", "linear"])
     ap.add_argument("--mass-4d", action="store_true",
                     help="mass 用 4 维：wheelbase、arm_t、arm_w、n")

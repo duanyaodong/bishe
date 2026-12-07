@@ -128,3 +128,22 @@ mass_frame_g,mass_total_g,F_net_N,u_max_mm,u_max_global_mm,nodes,elems,ok,error
 ---
 
 **结论**：8 条要求中 5 条已代码落地，3 条部分执行；其中“最小 σ”和“应力取绝对值”与“移除 σ/ε”的既定口径冲突，已明确标记不执行并给出替代。当前 CV 结果说明模型精度被高估，下一步应优先补样本和做 Pareto 验证，而不是继续堆优化轮数。
+
+---
+
+## 7. 240 样本实测更新（2026-12-07）
+
+- 用 maximin 从 180 补 60 点到 240；FEA 成功 239（1 例失败）；
+- nugget 用 5 折 CV 网格校准：
+  - u：nugget=1e-4，linear，log，CV R²=0.9824±0.0099，MedAPE=8.33%；
+  - mass：nugget=1e-3，constant，log，CV R²=0.8683±0.0785，MedAPE=1.48%；
+  - Cd：nugget=1e-8，linear，CV R²=1.0；
+- 3 目标 LCB NSGA-II（pop=200，gen=300）：
+  - 199 个 Pareto 点，可行率 100%；
+  - HV=0.960，IGD=0.101，Spacing=0.0258，max_spread=1.358；
+  - 边界聚集 86.9%（仍偏高）。
+- 3 场景 pilot：
+  - 轻量化：169 个可行点，最小 mass=266.3 g；
+  - 高刚度：126 个可行点，最小 u=0.00213 mm；
+  - 低阻：104 个可行点，最小 Cd=0.09833；
+- 结论：u 的精度明显提升；mass 的 Q² 仍 0.868，未到 0.9；边界聚集高，说明当前边界内最优大量贴边。

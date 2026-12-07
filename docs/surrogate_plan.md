@@ -254,3 +254,10 @@
 - 评价：新增 max_spread，与 HV/IGD/Spacing 组成四维；
 - 验证：新增 `optimization/validate_pareto.py`；min σ 不执行，用 min u 替代；
 - 详细状态见 `docs/requirements_execution.md`。
+
+## 19. 240 样本与 3 场景 pilot（2026-12-07）
+
+- 样本：180 + maximin 60 = 240（FEA 成功 239）；
+- nugget CV：u 1e-4/linear/log，CV R² 0.982；mass 1e-3/constant/log，CV R² 0.868；
+- LCB NSGA-II：199 个 Pareto，HV 0.960，IGD 0.101，max_spread 1.358，边界聚集 86.9%；
+- 3 场景：轻量化 min mass 266.3 g；高刚度 min u 0.00213 mm；低阻 min Cd 0.09833。
