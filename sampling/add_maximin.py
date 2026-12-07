@@ -34,6 +34,8 @@ def main():
     ap.add_argument("--candidates", type=int, default=20000)
     ap.add_argument("--out", default="")
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--bounds-profile", default="original",
+                    choices=["original", "expanded", "process"])
     args = ap.parse_args()
 
     man = json.load(open(args.manifest, encoding="utf-8-sig"))
@@ -46,8 +48,9 @@ def main():
             if abs(float(d[k]) - v) > 1e-9:
                 raise SystemExit(f"{k} 不是常数，无法用固定参数补点")
 
-    lo = np.array([doe.BOUND[f][0] for f in FREE], float)
-    hi = np.array([doe.BOUND[f][1] for f in FREE], float)
+    profile = doe.PROFILES[args.bounds_profile]
+    lo = np.array([profile[f][0] for f in FREE], float)
+    hi = np.array([profile[f][1] for f in FREE], float)
     span = hi - lo
     Xex = np.array([[float(d[f]) for f in FREE] for d in designs], float)
     Xexn = (Xex - lo) / span

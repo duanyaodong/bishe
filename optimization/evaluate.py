@@ -133,6 +133,8 @@ def main():
     ap.add_argument("--ref-samples", type=int, default=20000)
     ap.add_argument("--mc", type=int, default=300000)
     ap.add_argument("--bound-tol", type=float, default=1e-6)
+    ap.add_argument("--bounds-profile", default="original",
+                    choices=["original", "expanded", "process"])
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", default="")
     args = ap.parse_args()
@@ -163,7 +165,8 @@ def main():
     # 变量边界
     try:
         import doe
-        bounds = {c: doe.BOUND[c] for c in ALL8}
+        bmap = doe.PROFILES[args.bounds_profile]
+        bounds = {c: bmap[c] for c in ALL8}
     except Exception:
         bounds = {c: (min(float(r[c]) for r in rows), max(float(r[c]) for r in rows))
                   for c in ALL8}
@@ -239,6 +242,7 @@ def main():
         "boundary_vars": {c: sum(1 for h in active if c in h) for c in var_cols},
         "feasibility_rate": round(sum(ok_mask) / len(ok_mask), 4),
         "violation_counts": viol,
+        "bounds_profile": args.bounds_profile,
         "reference": ("csv" if args.reference else ("models" if args.models else None)),
         "n_reference": (0 if ref_F is None else len(ref_F)),
     }

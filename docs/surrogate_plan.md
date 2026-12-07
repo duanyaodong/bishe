@@ -261,3 +261,13 @@
 - nugget CV：u 1e-4/linear/log，CV R² 0.982；mass 1e-3/constant/log，CV R² 0.868；
 - LCB NSGA-II：199 个 Pareto，HV 0.960，IGD 0.101，max_spread 1.358，边界聚集 86.9%；
 - 3 场景：轻量化 min mass 266.3 g；高刚度 min u 0.00213 mm；低阻 min Cd 0.09833。
+
+## 20. 边界 profile 与对照（2026-12-07）
+
+- 新增 `original / expanded / process` 三套边界；process 设 arm_t≥4、arm_w≥16；
+- 扩域补 60 点，300 样本（299 有效）；CV：u R² 0.981/MedAPE 8.1%，mass R² 0.900/MedAPE 2.0%；
+- 同模型对照（pop150/gen200，固定参考）：
+  - original：HV 0.900、边界 90.6%、min mass 275.6 g；
+  - expanded：HV 0.992、边界 74.0%、min mass 272.1 g；
+  - process：HV 0.990、边界 84.0%、min mass 288.0 g（+5.8%）；
+- 详见 `docs/bounds_comparison.md`。

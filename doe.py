@@ -125,6 +125,43 @@ NAMES = [b[0] for b in BOUNDS]
 BOUND = {b[0]: (b[1], b[2]) for b in BOUNDS}
 K = len(BOUNDS)
 
+# ---- 边界 profile（2026-12-07）------------------------------------------
+# original：现状；expanded：放宽人为边界；process：扩域 + 工艺下限
+BOUNDS_EXPANDED: List[Tuple[str, float, float]] = [
+    ("L",         200.0, 350.0),
+    ("D",          40.0, 100.0),
+    ("wheelbase", 190.0, 320.0),
+    ("a_ratio",     0.10, 0.35),
+    ("c_ratio",     0.10, 0.35),
+    ("n",           1.30, 3.50),
+    ("arm_t",        3.0,  18.0),
+    ("arm_w",       15.0,  27.0),
+]
+BOUNDS_PROCESS: List[Tuple[str, float, float]] = [
+    ("L",         200.0, 350.0),
+    ("D",          40.0, 100.0),
+    ("wheelbase", 190.0, 320.0),
+    ("a_ratio",     0.10, 0.35),
+    ("c_ratio",     0.10, 0.35),
+    ("n",           1.30, 3.50),
+    ("arm_t",        4.0,  18.0),   # 工艺下限：PLA 3 mm 偏薄
+    ("arm_w",       16.0,  27.0),   # 工艺下限：电机座安装余量
+]
+PROFILES = {
+    "original": {b[0]: (b[1], b[2]) for b in BOUNDS},
+    "expanded": {b[0]: (b[1], b[2]) for b in BOUNDS_EXPANDED},
+    "process": {b[0]: (b[1], b[2]) for b in BOUNDS_PROCESS},
+}
+ACTIVE_BOUND = BOUND
+
+
+def set_profile(name: str) -> None:
+    """建模/校验时切换当前边界 profile（默认 original）。"""
+    global ACTIVE_BOUND
+    if name not in PROFILES:
+        raise ValueError(f"未知 bounds profile: {name}")
+    ACTIVE_BOUND = PROFILES[name]
+
 # 方式 2 采样器（域内分块 + 重参数化）。
 # 必须放在 BOUNDS 定义之后导入：domain_zones 在模块级读 doe.BOUNDS，否则循环导入失败。
 try:

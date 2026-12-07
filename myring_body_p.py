@@ -40,7 +40,7 @@ INPUTS = ("L", "d")                 # 两个主输入
 def bound(name: str):
     """设计变量上下限：唯一来源是采样阶段的 doe.BOUNDS。"""
     import doe                      # 延迟导入，避免模块级循环依赖
-    return doe.BOUND[name]
+    return doe.ACTIVE_BOUND[name]
 
 
 def make_params(L: float, d: float, a_ratio: float, c_ratio: float, n: float,

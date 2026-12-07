@@ -45,11 +45,12 @@ FEATURES = {
 }
 
 
-def _bounds_for(feats):
+def _bounds_for(feats, profile="original"):
     try:
         import doe
-        return np.array([doe.BOUND[f][0] for f in feats], float), \
-               np.array([doe.BOUND[f][1] for f in feats], float)
+        bmap = doe.PROFILES[profile]
+        return np.array([bmap[f][0] for f in feats], float), \
+               np.array([bmap[f][1] for f in feats], float)
     except Exception:
         return None
 
@@ -180,7 +181,7 @@ def train_one(name, rows, fixed, args):
         return {"response": name, "n": n, "features": feats,
                 "skipped": True, "reason": "样本不足或特征为空"}
 
-    bounds = _bounds_for(feats)
+    bounds = _bounds_for(feats, getattr(args, "bounds_profile", "original"))
     use_log = (args.log_y == "all") or (args.log_y == "auto" and np.all(y > 0))
     trends = ["constant", "linear"] if args.trend == "auto" else [args.trend]
     best = None
@@ -227,6 +228,7 @@ def train_one(name, rows, fixed, args):
     return {
         "response": name, "n": n, "features": feats, "dropped": dropped,
         "trend": trend, "log_y": bool(use_log), "nugget": float(nugget),
+        "bounds_profile": getattr(args, "bounds_profile", "original"),
         "cv": {k: (round(v, 4) if isinstance(v, float) else v) for k, v in cv.items()},
         "Q2_LOO": round(cv["R2_mean"], 4),
         "MAPE_holdout": round(cv["MAPE_mean"], 2),
@@ -276,6 +278,8 @@ def main():
                     help="mass 用 4 维：wheelbase、arm_t、arm_w、n")
     ap.add_argument("--accept-metric", default="medape",
                     choices=["mape", "medape"])
+    ap.add_argument("--bounds-profile", default="original",
+                    choices=["original", "expanded", "process"])
     ap.add_argument("--log-y", default="auto", choices=["auto", "all", "none"],
                     help="正响应 log 变换；auto=全正时启用")
     ap.add_argument("--synthetic", action="store_true")

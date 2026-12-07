@@ -49,7 +49,7 @@ MOTOR_RHO = MOTOR_MASS_G / (math.pi * (MOTOR_D / 2.0) ** 2 * MOTOR_H)   # g/mm^3
 def bound(name: str):
     """设计变量上下限：唯一来源是采样阶段的 doe.BOUNDS。"""
     import doe                      # 延迟导入，避免模块级循环依赖
-    return doe.BOUND[name]
+    return doe.ACTIVE_BOUND[name]
 
 
 # 结构常数（不是设计变量、也不参与采样）：电机座、螺栓孔、过渡圆弧等

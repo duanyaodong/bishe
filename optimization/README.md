@@ -68,3 +68,16 @@
 
 - `evaluate.py` 现在输出 `HV / IGD / spacing / max_spread / 边界聚集 / 可行率`；
 - `validate_pareto.py` 输出 `validation_points.csv`，并在 `validation_report.json` 记录 `min_sigma` 不执行。
+
+## 边界 profile（2026-12-07）
+
+```powershell
+# original：现状边界
+# expanded：放宽人为边界
+# process：扩域 + arm_t>=4、arm_w>=16
+.venv\Scripts\python.exe optimization\nsga2.py ^
+    --manifest <run>\manifest.json --models <run>\surrogate\models ^
+    --out <run>\opt_process --bounds-profile process --lcb-k 1.0
+```
+
+同一套模型可切换 profile 做对照；`evaluate.py` 也支持 `--bounds-profile`。

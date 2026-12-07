@@ -142,6 +142,8 @@ def main():
     ap.add_argument("--gen", type=int, default=200)
     ap.add_argument("--lcb-k", type=float, default=1.0,
                     help="LCB 系数：目标 = mean - k·std（0=纯均值）")
+    ap.add_argument("--bounds-profile", default="original",
+                    choices=["original", "expanded", "process"])
     ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args()
     objectives = [s.strip() for s in args.objectives.split(",") if s.strip()]
@@ -174,8 +176,9 @@ def main():
 
     try:
         import doe
-        lo = np.array([doe.BOUND[f][0] for f in union], float)
-        hi = np.array([doe.BOUND[f][1] for f in union], float)
+        bmap = doe.PROFILES[args.bounds_profile]
+        lo = np.array([bmap[f][0] for f in union], float)
+        hi = np.array([bmap[f][1] for f in union], float)
     except Exception:
         arr = np.array([[d[f] for f in union] for d in designs], float)
         lo, hi = arr.min(0), arr.max(0)
@@ -261,7 +264,7 @@ def main():
     knee = int(np.argmin(np.linalg.norm(Fn, axis=1)))
     summary = {"manifest": os.path.abspath(args.manifest), "models": args.models,
                "objectives": objectives, "pop": args.pop, "gen": args.gen,
-               "lcb_k": args.lcb_k,
+               "lcb_k": args.lcb_k, "bounds_profile": args.bounds_profile,
                "n_front": len(rows), "features": union, "fixed": fixed,
                "knee": {k: rows[knee][k] for k in ALL8 + objectives},
                "objective_ranges": {o: {"min": round(float(Fp[:, j].min()), 6),
