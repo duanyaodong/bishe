@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """评价 NSGA-II 结果：归一化 HV、IGD、Spacing、边界聚集比例、几何约束可行率。
 
-- HV：目标归一化后 Monte Carlo 估计（4 目标也适用）；
+- HV：目标归一化后 Monte Carlo 估计（多目标适用）；
 - IGD：需要参考前沿；可用 --reference CSV，或用 --models 采样生成参考前沿；
 - Spacing：归一化目标空间中最近邻 L1 距离的标准差；
 - 边界聚集：任一变量贴上下界的 Pareto 点比例；
@@ -24,7 +24,7 @@ sys.path.insert(0, os.path.join(ROOT, "surrogate"))
 from kriging import Kriging  # noqa: E402
 
 ALL8 = ["L", "D", "wheelbase", "a_ratio", "c_ratio", "n", "arm_t", "arm_w"]
-DEFAULT_OBJ = ["Cd", "sigma_max_mpa", "eps_max", "mass_total_g"]
+DEFAULT_OBJ = ["mass_total_g", "u_max_mm", "Cd"]
 
 
 def nondominated(F):
@@ -121,6 +121,7 @@ def main():
     ap.add_argument("--manifest", default="")
     ap.add_argument("--models", default="", help="用于生成参考前沿（可选）")
     ap.add_argument("--reference", default="", help="参考前沿 CSV（可选）")
+    ap.add_argument("--save-reference", default="", help="保存生成的参考前沿 CSV")
     ap.add_argument("--objectives", default=",".join(DEFAULT_OBJ))
     ap.add_argument("--ref-samples", type=int, default=20000)
     ap.add_argument("--mc", type=int, default=300000)
@@ -178,6 +179,13 @@ def main():
             raise SystemExit(f"模型缺目标：{missing}")
         ref_F = build_reference(models, objectives, var_cols, fixed, bounds,
                                 args.ref_samples, args.seed)
+
+    if args.save_reference and ref_F is not None:
+        with open(args.save_reference, "w", newline="", encoding="utf-8-sig") as f:
+            w = csv.DictWriter(f, fieldnames=objectives)
+            w.writeheader()
+            for row in ref_F:
+                w.writerow({o: round(float(v), 6) for o, v in zip(objectives, row)})
 
     allF = F if ref_F is None else np.vstack([F, ref_F])
     ideal = allF.min(0)

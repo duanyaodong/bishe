@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """NSGA-II 多目标优化（numpy 自实现，无 pymoo 依赖）。
 
-目标：默认 Cd、σ_max、ε_max、mass（都最小化）；可 --objectives 覆盖。
+目标：默认 质量、刚度（u_max_mm 最小化）、Cd；可 --objectives 覆盖。
 变量：模型特征并集；固定参数（本轮 L、D）从 manifest 读取并保持不变。
 约束：无（按用户文档）。
 """
@@ -22,7 +22,7 @@ sys.path.insert(0, os.path.join(ROOT, "sampling"))
 import geom_guard  # noqa: E402
 
 ALL8 = ["L", "D", "wheelbase", "a_ratio", "c_ratio", "n", "arm_t", "arm_w"]
-DEFAULT_OBJ = ["Cd", "sigma_max_mpa", "eps_max", "mass_total_g"]
+DEFAULT_OBJ = ["mass_total_g", "u_max_mm", "Cd"]   # 质量、刚度、Cd，全部最小化
 
 
 def dominates(a, b):

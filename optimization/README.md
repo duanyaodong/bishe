@@ -10,12 +10,12 @@
     --models <run>\merged\surrogate_v6\models ^
     --out <run>\merged\optimization_v6 ^
     --pop 100 --gen 150 ^
-    --objectives "Cd,sigma_max_mpa,eps_max,mass_total_g"
+    --objectives "mass_total_g,u_max_mm,Cd"
 ```
 
 - 自实现 NSGA-II（非支配排序 + 拥挤度 + SBX + 多项式变异），无 pymoo 依赖；
 - 变量：模型特征并集；固定参数（本轮 L、D）保持不变；
-- 目标默认 4 个：Cd、σ_max、ε_max、mass，全部最小化；
+- 目标默认 3 个：mass（质量）、u_max_mm（刚度，越小越刚）、Cd，全部最小化；
 - 正响应模型用 log 训练，预测值非负兜底；
 - 输出 `pareto_front.csv`、`pareto_front.json`（范围、knee、设置）。
 
