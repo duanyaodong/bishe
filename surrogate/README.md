@@ -12,7 +12,7 @@
 
 ```
 <run>/manifest.json                 设计参数（含 n）
-<run>/fea_results.csv               结构响应（u_max、sigma_max、eps_max、mass）
+<run>/fea_results.csv               结构响应（u_max、mass）
 <run>/cfd/cfd_results_converged.csv 只含收敛的 CFD Cd
 ```
 
@@ -25,7 +25,7 @@
 | 响应 | 候选特征 | 固定 L、D 后 |
 |---|---|---|
 | `Cd` | L、D、a_ratio、c_ratio、n | 3 维（a_ratio、c_ratio、n） |
-| `u_max_mm`、`sigma_max_mpa`、`eps_max` | wheelbase、arm_t、arm_w、D、a_ratio、c_ratio、n | 6 维（去 D） |
+| `u_max_mm` | wheelbase、arm_t、arm_w、D、a_ratio、c_ratio、n | 6 维（去 D） |
 | `mass_total_g` | 8 个全变量 | 6 维（去 L、D） |
 
 - 固定参数在训练前剔除；

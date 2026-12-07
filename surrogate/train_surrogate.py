@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""训练 Kriging 代理模型（Cd / u_max / sigma_max / eps_max / mass）。
+"""训练 Kriging 代理模型（Cd / u_max / mass）。
 
 数据来源（同一批建模/仿真）：
   <run>/manifest.json                 设计参数（含 n）
@@ -33,8 +33,6 @@ ALL8 = ["L", "D", "wheelbase", "a_ratio", "c_ratio", "n", "arm_t", "arm_w"]
 FEATURES = {
     "Cd": ["L", "D", "a_ratio", "c_ratio", "n"],
     "u_max_mm": ["wheelbase", "arm_t", "arm_w", "D", "a_ratio", "c_ratio", "n"],
-    "sigma_max_mpa": ["wheelbase", "arm_t", "arm_w", "D", "a_ratio", "c_ratio", "n"],
-    "eps_max": ["wheelbase", "arm_t", "arm_w", "D", "a_ratio", "c_ratio", "n"],
     "mass_total_g": ALL8,
 }
 
@@ -78,9 +76,7 @@ def load_rows(manifest, fea_csv, cd_csv, fixed, empirical=False):
         rec = {k: float(dg[k]) for k in ALL8 if k in dg}
         rec["case"] = case
         rec["u_max_mm"] = float(fea[case]["u_max_mm"])
-        rec["sigma_max_mpa"] = float(fea[case]["sigma_max_mpa"])
         rec["mass_total_g"] = float(fea[case]["mass_total_g"])
-        rec["eps_max"] = float(fea[case]["eps_max"]) if fea[case].get("eps_max") else None
         rec["Cd"] = float(cfd[case]["Cd"]) if case in cfd and cfd[case].get("Cd") else None
         rows.append(rec)
     return rows, run_dir

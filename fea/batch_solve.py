@@ -18,7 +18,7 @@ batch_solve.py —— 批量有限元阶段（用 .venv_fea 跑，需要 ansys-m
 
 输出：
   out/batch/case0000/frame.x_t
-  out/batch/result.csv        case, masses, forces, u_max, sigma_max, ok, error
+  out/batch/result.csv        case, masses, forces, u_max, ok, error
 
 用法：
   .venv_fea\\Scripts\\python.exe fea\\batch_solve.py ^
@@ -317,9 +317,7 @@ def main(argv=None) -> int:
             for r in csv.DictReader(f):
                 done[r["case"]] = r
     cols = ["case", "nodes", "elems", "fixed_nodes", "T_total_N", "F_net_N",
-            "G_frame_N", "expect_reaction_N", "u_max_mm", "sigma_max_mpa",
-            "sigma_root_mpa", "root_nodes", "sigma_max_r", "sigma_max_x",
-            "sigma_region", "ok", "plot", "error"]
+            "G_frame_N", "expect_reaction_N", "u_max_mm", "ok", "plot", "error"]
 
     from ansys.mapdl.core import launch_mapdl
     run_dir = os.path.join(args.batch, "mapdl_run")
@@ -353,7 +351,6 @@ def main(argv=None) -> int:
                     grid = mapdl.mesh.grid.copy()
                     eqv = np.asarray(mapdl.post_processing.nodal_eqv_stress())
                     disp = np.asarray(mapdl.post_processing.nodal_displacement("NORM"))
-                    grid["sigma_MPa"] = eqv / 1e6
                     grid["u_mm"] = disp * 1000.0
 
                     def shot(scalars, bar_title, path):
@@ -371,8 +368,6 @@ def main(argv=None) -> int:
                         pl.screenshot(path)
                         pl.close()
 
-                    shot("sigma_MPa", "von Mises (MPa)",
-                         os.path.join(case_dir, "sigma_eqv.png"))
                     shot("u_mm", "Displacement (mm)",
                          os.path.join(case_dir, "u_norm.png"))
                     r["plot"] = "ok"
@@ -382,7 +377,7 @@ def main(argv=None) -> int:
             rows.append(r)
             flag = "OK " if r["ok"] else "ERR"
             print(f"[{i+1}/{len(cases)}] {flag} {rec['case']}  "
-                  f"u={r.get('u_max_mm')} mm  σ={r.get('sigma_max_mpa')} MPa  "
+                  f"u={r.get('u_max_mm')} mm  "
                   f"({r['solve_s']}s)", flush=True)
     finally:
         try:

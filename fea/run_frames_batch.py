@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-run_frames_batch.py —— 读建模 manifest，对机架批量做静力仿真（u_max, sigma_max）
+run_frames_batch.py —— 读建模 manifest，对机架批量做静力仿真（u_max）
 ================================================================================
 输入：<run_dir>/manifest.json（aircraft.build_from_csv 的产物）
       每例 parts.frame.file（frame STEP）+ parts.frame.qc.volume_mm3 + design
@@ -9,7 +9,7 @@ run_frames_batch.py —— 读建模 manifest，对机架批量做静力仿真�
   1) SpaceClaim 一次性把 frame.step 批量转成 frame.x_t（复用 batch_solve.convert_batch）
   2) 单个 MAPDL 会话循环：每例 clear → ~PARAIN 导入 → SOLID187 网格 →
      固定中心盘（r<50, x∈[x_top,x_bottom]）→ 四电机座净力 + ACEL 自重 →
-     求解 → 取 u_max / sigma_max / sigma_root
+     求解 → 取 u_max（电机座中心位移）
   3) 写 <run_dir>/fea_results.csv + fea_results.json
 
 用法：
@@ -38,7 +38,7 @@ MOTOR_EACH_G = 35.90
 
 FIELDS = ["case", "L", "D", "wheelbase", "a_ratio", "c_ratio", "arm_t", "arm_w",
           "mass_frame_g", "mass_total_g", "F_net_N", "u_max_mm",
-          "u_max_global_mm", "sigma_max_mpa", "sigma_root_mpa", "eps_max",
+          "u_max_global_mm",
           "nodes", "elems",
           "ok", "error"]
 
@@ -134,7 +134,7 @@ def main(argv=None) -> int:
             eta = el / (i + 1) * (len(ready) - i - 1)
             if out.get("ok"):
                 print(f"[{i + 1}/{len(ready)}] {c['case']}  u={out['u_max_mm']:.6g} mm  "
-                      f"sigma={out['sigma_max_mpa']:.4g} MPa  (已用 {el:.0f}s, 预计还需 {eta:.0f}s)",
+                      f"(已用 {el:.0f}s, 预计还需 {eta:.0f}s)",
                       flush=True)
             else:
                 print(f"[{i + 1}/{len(ready)}] {c['case']}  失败：{str(out.get('error'))[-160:]}",
@@ -153,7 +153,6 @@ def main(argv=None) -> int:
 
     ok = [r for r in results if r.get("ok")]
     u = sorted(r["u_max_mm"] for r in ok)
-    s = sorted(r["sigma_max_mpa"] for r in ok)
     summary = {
         "manifest": os.path.abspath(args.manifest),
         "run_dir": run_dir,
@@ -165,8 +164,6 @@ def main(argv=None) -> int:
         "n_fail": len(results) - len(ok),
         "u_max_mm": ({"min": u[0], "median": round(st.median(u), 6), "max": u[-1]}
                      if u else None),
-        "sigma_max_mpa": ({"min": s[0], "median": round(st.median(s), 4), "max": s[-1]}
-                          if s else None),
         "elapsed_s": round(time.time() - t0, 1),
         "results_csv": csv_path,
         "cases": results,

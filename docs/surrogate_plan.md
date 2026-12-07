@@ -232,7 +232,16 @@
   - `mass_total_g`：质量；
   - `u_max_mm`：电机座中心位移，作为刚度指标（越小越刚）；
   - `Cd`：阻力系数。
-- σ_max、ε_max 不再作为默认目标，保留在 FEA 输出中，后续可作为约束（≤ 许用值）。
+- σ_max、ε_max 已从 FEA 输出和训练中移除（2026-12-07）；若后续需要约束，再单独加回。
 - 代码已同步：`optimization/nsga2.py`、`optimization/evaluate.py`、`surrogate/ehvi_infill.py` 的 `DEFAULT_OBJ`。
 - 冒烟测试（pop=30，gen=10，180 模型）：30 个 Pareto 点，质量 294.0~468.8 g，u 0.00065~0.2909 mm，Cd 0.1015~0.1112；可行率 100%。
 - 3 目标结果与之前 4 目标 Pareto 不可直接比较，需用新的固定参考前沿重算指标。
+
+
+## 17. 移除 σ_max / ε_max（2026-12-07）
+
+- `fea/run_frames_batch.py` 的 CSV 字段不再包含 `sigma_max_mpa`、`sigma_root_mpa`、`eps_max`；
+- `fea/batch_solve.py` 的 `result.csv` 列同步移除，只保留 `u_max_mm`；
+- `surrogate/train_surrogate.py` 的 `FEATURES` 只保留 `Cd`、`u_max_mm`、`mass_total_g` 三个响应；
+- 现有旧 CSV 仍带这些列，训练脚本会忽略，不影响；
+- 新 FEA 结果列：`case,L,D,wheelbase,a_ratio,c_ratio,arm_t,arm_w,mass_frame_g,mass_total_g,F_net_N,u_max_mm,u_max_global_mm,nodes,elems,ok,error`。
