@@ -72,12 +72,10 @@
 ## 边界 profile（2026-12-07）
 
 ```powershell
-# original：现状边界
-# expanded：放宽人为边界
-# process：扩域 + arm_t>=4、arm_w>=16
+# 默认 expanded；original/process 需显式指定
 .venv\Scripts\python.exe optimization\nsga2.py ^
     --manifest <run>\manifest.json --models <run>\surrogate\models ^
-    --out <run>\opt_process --bounds-profile process --lcb-k 1.0
+    --out <run>\opt_expanded --bounds-profile expanded --lcb-k 1.0
 ```
 
 同一套模型可切换 profile 做对照；`evaluate.py` 也支持 `--bounds-profile`。

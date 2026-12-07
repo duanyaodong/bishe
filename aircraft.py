@@ -508,7 +508,7 @@ def build_from_csv(args) -> int:
     --assembly 时额外导出整机装配（保留整机建模代码，供演示）。
     单个样本损坏/异常不会中断整批，结果写进 manifest（ok / rejected / error）。
     """
-    doe.set_profile(getattr(args, "bounds_profile", "original"))
+    doe.set_profile(getattr(args, "bounds_profile", "expanded"))
     rows = read_samples_csv(args.from_csv)
     meta = read_meta(args.from_csv)
     base = {
@@ -707,7 +707,7 @@ def main(argv=None) -> int:
                     help="只生成 N 个 8 维最优拉丁超立方样本（写 CSV，不建模）")
     ap.add_argument("--batch", type=int, default=0, help="批量 LHS 采样并直接建模")
     ap.add_argument("--seed", type=int, default=0, help="批量采样随机种子")
-    ap.add_argument("--bounds-profile", default="original",
+    ap.add_argument("--bounds-profile", default="expanded",
                     choices=["original", "expanded", "process"],
                     help="建模校验使用的边界 profile")
     args = ap.parse_args(argv)

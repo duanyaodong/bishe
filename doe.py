@@ -111,7 +111,7 @@ DOMAIN_VOL_TARGET: Optional[float] = 0.03
 # 一、宽边界（第一知识库，8 维）
 # =============================================================================
 # (doe 内部名, 下界, 上界) —— 与《采样agent搭建》宽边界表逐行一致
-BOUNDS: List[Tuple[str, float, float]] = [
+BOUNDS_ORIGINAL: List[Tuple[str, float, float]] = [
     ("L",         200.0, 350.0),
     ("D",          40.0, 100.0),
     ("wheelbase", 200.0, 300.0),
@@ -121,9 +121,9 @@ BOUNDS: List[Tuple[str, float, float]] = [
     ("arm_t",        3.0,  15.0),
     ("arm_w",       15.0,  27.0),
 ]
-NAMES = [b[0] for b in BOUNDS]
-BOUND = {b[0]: (b[1], b[2]) for b in BOUNDS}
-K = len(BOUNDS)
+NAMES = [b[0] for b in BOUNDS_ORIGINAL]
+BOUND = {b[0]: (b[1], b[2]) for b in BOUNDS_ORIGINAL}
+K = len(BOUNDS_ORIGINAL)
 
 # ---- 边界 profile（2026-12-07）------------------------------------------
 # original：现状；expanded：放宽人为边界；process：扩域 + 工艺下限
@@ -148,11 +148,16 @@ BOUNDS_PROCESS: List[Tuple[str, float, float]] = [
     ("arm_w",       16.0,  27.0),   # 工艺下限：电机座安装余量
 ]
 PROFILES = {
-    "original": {b[0]: (b[1], b[2]) for b in BOUNDS},
+    "original": {b[0]: (b[1], b[2]) for b in BOUNDS_ORIGINAL},
     "expanded": {b[0]: (b[1], b[2]) for b in BOUNDS_EXPANDED},
     "process": {b[0]: (b[1], b[2]) for b in BOUNDS_PROCESS},
 }
-ACTIVE_BOUND = BOUND
+# 主流程默认 expanded（2026-12-07）；original/process 仅作显式对照
+BOUNDS = BOUNDS_EXPANDED
+NAMES = [b[0] for b in BOUNDS]
+BOUND = {b[0]: (b[1], b[2]) for b in BOUNDS}
+K = len(BOUNDS)
+ACTIVE_BOUND = PROFILES["expanded"]
 
 
 def set_profile(name: str) -> None:

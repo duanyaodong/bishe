@@ -185,4 +185,4 @@ $env:PYTHONIOENCODING="utf-8"
 - `expanded`：wheelbase 190–320、a/c 0.10–0.35、n 1.30–3.50、arm_t 3–18；
 - `process`：在 expanded 上 arm_t≥4、arm_w≥16。
 
-训练加 `--bounds-profile expanded`；建模加 `--bounds-profile expanded`；优化加 `--bounds-profile process`。
+三者默认都是 `expanded`；需要对照时显式传 `--bounds-profile original` 或 `process`。

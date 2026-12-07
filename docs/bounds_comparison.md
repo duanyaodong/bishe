@@ -78,3 +78,9 @@ out/chat/model_batch/20261206-160937-01/
 │  └─ reference_expanded.csv       固定参考前沿
 └─ merged_240/extra_expanded/      扩域补的 60 个点
 ```
+
+## 8. 主流程切换（2026-12-07）
+
+- `expanded` 已设为全局默认：采样、建模校验、训练归一化、NSGA-II、评价默认都走扩域；
+- `original` / `process` 保留为显式对照：传 `--bounds-profile original|process`；
+- `doe.BOUND` / `doe.BOUNDS` 现在指向 expanded；`doe.PROFILES["original"]` 仍保留原边界。

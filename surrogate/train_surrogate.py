@@ -278,7 +278,7 @@ def main():
                     help="mass 用 4 维：wheelbase、arm_t、arm_w、n")
     ap.add_argument("--accept-metric", default="medape",
                     choices=["mape", "medape"])
-    ap.add_argument("--bounds-profile", default="original",
+    ap.add_argument("--bounds-profile", default="expanded",
                     choices=["original", "expanded", "process"])
     ap.add_argument("--log-y", default="auto", choices=["auto", "all", "none"],
                     help="正响应 log 变换；auto=全正时启用")

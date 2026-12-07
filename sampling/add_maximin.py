@@ -34,7 +34,7 @@ def main():
     ap.add_argument("--candidates", type=int, default=20000)
     ap.add_argument("--out", default="")
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--bounds-profile", default="original",
+    ap.add_argument("--bounds-profile", default="expanded",
                     choices=["original", "expanded", "process"])
     args = ap.parse_args()
 

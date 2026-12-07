@@ -271,3 +271,10 @@
   - expanded：HV 0.992、边界 74.0%、min mass 272.1 g；
   - process：HV 0.990、边界 84.0%、min mass 288.0 g（+5.8%）；
 - 详见 `docs/bounds_comparison.md`。
+
+## 21. 主流程切换到 expanded（2026-12-07）
+
+- 全局默认边界改为 expanded：wheelbase 190–320、a/c 0.10–0.35、n 1.30–3.50、arm_t 3–18；
+- 采样/建模/训练/优化/评价默认都使用 expanded；
+- original / process 通过 `--bounds-profile` 显式切换；
+- 默认建模已验证：扩域样本不传 profile 也能通过。
