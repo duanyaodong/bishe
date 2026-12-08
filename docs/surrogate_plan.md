@@ -298,3 +298,12 @@
   - 用户定值/区间在两层都生效；
 - 代码：`sample_from_nl.sample_global_olhs()` + `run()` 合并去重、不足回填；
 - smoke test（20 样本）：BASE 7 + 先验 13，比例 35/65。
+
+## 24. u 特征改为 E 组（2026-12-08）
+
+- 根据消融试验，u_avg 采用 **原始 6 维 + compliance**：
+  `compliance = wheelbase³/(arm_w·arm_t³)`；
+- 不加 `arm_t³`，不删原始 `arm_t`/`wheelbase`；
+- 新增 `surrogate/features.py` 统一构造器；
+- 训练、NSGA-II、评价、MMF/EHVI 加点全部改用 `vector(row, model.features)`，避免训练/预测特征不一致；
+- 未重训、未重跑优化（按要求只改代码）。

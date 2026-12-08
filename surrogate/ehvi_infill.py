@@ -20,6 +20,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "surrogate"))
 from kriging import Kriging  # noqa: E402
+from features import vector  # noqa: E402
 
 ALL8 = ["L", "D", "wheelbase", "a_ratio", "c_ratio", "n", "arm_t", "arm_w"]
 DEFAULT_OBJ = ["mass_total_g", "u_avg_mm", "Cd"]
@@ -62,17 +63,12 @@ def main():
     if not args.front or not os.path.exists(args.front):
         raise SystemExit("找不到 Pareto 前沿，请用 --front 指定")
 
-    union = []
-    for m in models.values():
-        for f in m.features:
-            if f not in union:
-                union.append(f)
     fixed = {}
     for f in ALL8:
-        if f in union:
-            continue
         vals = {round(float(d[f]), 9) for d in designs if f in d}
-        fixed[f] = vals.pop()
+        if len(vals) == 1:
+            fixed[f] = vals.pop()
+    union = [f for f in ALL8 if f not in fixed]
 
     try:
         import doe
@@ -99,9 +95,10 @@ def main():
 
     Xc = lo + qmc.LatinHypercube(d=len(union), seed=args.seed).random(args.candidates) * span
     mus, sds = {}, {}
+    full = [dict(fixed, **dict(zip(union, row))) for row in Xc]
     for o in objectives:
-        idx = [union.index(f) for f in models[o].features]
-        mu, sd = models[o].predict(Xc[:, idx], return_std=True)
+        Z = np.array([vector(r, models[o].features) for r in full], float)
+        mu, sd = models[o].predict(Z, return_std=True)
         j = objectives.index(o)
         mus[o] = (mu - ideal[j]) / fspan[j]
         sds[o] = sd / fspan[j]

@@ -25,7 +25,7 @@
 | 响应 | 候选特征 | 固定 L、D 后 |
 |---|---|---|
 | `Cd` | L、D、a_ratio、c_ratio、n | 3 维（a_ratio、c_ratio、n） |
-| `u_max_mm` | wheelbase、arm_t、arm_w、D、a_ratio、c_ratio、n | 6 维（去 D） |
+| `u_avg_mm` | wheelbase、arm_t、arm_w、a_ratio、c_ratio、n、compliance | 7 维（E 组，compliance=W³/(w·t³)） |
 | `mass_total_g` | 8 个全变量 | 6 维（去 L、D） |
 
 - 固定参数在训练前剔除；

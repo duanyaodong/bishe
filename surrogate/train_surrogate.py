@@ -36,23 +36,20 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "surrogate"))
 from kriging import Kriging, metrics  # noqa: E402
+from features import feature_bounds  # noqa: E402
 
 ALL8 = ["L", "D", "wheelbase", "a_ratio", "c_ratio", "n", "arm_t", "arm_w"]
 FEATURES = {
     "Cd": ["L", "D", "a_ratio", "c_ratio", "n"],
-    "u_avg_mm": ["wheelbase", "arm_t", "arm_w", "D", "a_ratio", "c_ratio", "n"],
+    "u_avg_mm": ["wheelbase", "arm_t", "arm_w", "a_ratio", "c_ratio", "n",
+                 "compliance"],
     "mass_total_g": ALL8,
 }
 
 
-def _bounds_for(feats, profile="original"):
-    try:
-        import doe
-        bmap = doe.PROFILES[profile]
-        return np.array([bmap[f][0] for f in feats], float), \
-               np.array([bmap[f][1] for f in feats], float)
-    except Exception:
-        return None
+def _bounds_for(feats, profile="expanded"):
+    lo, hi = feature_bounds(feats, profile)
+    return np.array(lo, float), np.array(hi, float)
 
 
 def load_rows(manifest, fea_csv, cd_csv, fixed, empirical=False):
@@ -85,6 +82,8 @@ def load_rows(manifest, fea_csv, cd_csv, fixed, empirical=False):
         rec = {k: float(dg[k]) for k in ALL8 if k in dg}
         rec["case"] = case
         rec["u_avg_mm"] = float(fea[case].get("u_avg_mm") or fea[case]["u_max_mm"])
+        rec["compliance"] = (rec["wheelbase"] ** 3 /
+                             (rec["arm_w"] * rec["arm_t"] ** 3))
         rec["mass_total_g"] = float(fea[case]["mass_total_g"])
         rec["Cd"] = float(cfd[case]["Cd"]) if case in cfd and cfd[case].get("Cd") else None
         rows.append(rec)

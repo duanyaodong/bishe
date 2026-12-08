@@ -25,6 +25,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "surrogate"))
 from kriging import Kriging  # noqa: E402
+from features import vector  # noqa: E402
 
 ALL8 = ["L", "D", "wheelbase", "a_ratio", "c_ratio", "n", "arm_t", "arm_w"]
 DEFAULT_W = {"Cd": 0.15, "u_max_mm": 0.20, "sigma_max_mpa": 0.20,
@@ -95,21 +96,12 @@ def main():
     if not models:
         raise SystemExit("没有可用的 npz 模型")
 
-    union = []
-    for m in models.values():
-        for f in m.features:
-            if f not in union:
-                union.append(f)
-    # 固定参数：不在任何模型特征里的 8 变量
     fixed = {}
     for f in ALL8:
-        if f in union:
-            continue
         vals = {round(float(d[f]), 9) for d in designs if f in d}
-        if len(vals) > 1:
-            raise SystemExit(f"{f} 不参与训练但在数据里有变化，无法固定")
-        if vals:
+        if len(vals) == 1:
             fixed[f] = vals.pop()
+    union = [f for f in ALL8 if f not in fixed]
 
     try:
         import doe
@@ -133,8 +125,9 @@ def main():
         w = weights.get(name, 0.0)
         if w <= 0:
             continue
-        idx = [union.index(f) for f in m.features]
-        _, sd = m.predict(Xc[:, idx], return_std=True)
+        full = [dict(fixed, **dict(zip(union, row))) for row in Xc]
+        Z = np.array([vector(r, m.features) for r in full], float)
+        _, sd = m.predict(Z, return_std=True)
         sd_norm = sd / max(getattr(m, "y_std", 1.0), 1e-12)
         parts.append(w * sd_norm)
         used[name] = w
@@ -155,8 +148,9 @@ def main():
     # 逐响应标准差（归一化）写入明细
     detail = {}
     for name, m in models.items():
-        idx = [union.index(f) for f in m.features]
-        _, sd = m.predict(Xc[selected][:, idx], return_std=True)
+        full = [dict(fixed, **dict(zip(union, row))) for row in Xc[selected]]
+        Z = np.array([vector(r, m.features) for r in full], float)
+        _, sd = m.predict(Z, return_std=True)
         detail[name] = sd / max(getattr(m, "y_std", 1.0), 1e-12)
 
     os.makedirs(args.out, exist_ok=True)

@@ -22,6 +22,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "surrogate"))
 from kriging import Kriging  # noqa: E402
+from features import vector  # noqa: E402
 
 ALL8 = ["L", "D", "wheelbase", "a_ratio", "c_ratio", "n", "arm_t", "arm_w"]
 DEFAULT_OBJ = ["mass_total_g", "u_avg_mm", "Cd"]
@@ -115,7 +116,8 @@ def build_reference(models, objectives, var_cols, fixed, bounds, n, seed):
     if len(X8) == 0:
         return np.zeros((0, len(objectives)))
     F = np.column_stack([
-        models[o].predict(X8[:, [ALL8.index(f) for f in models[o].features]])
+        models[o].predict(np.array([vector(dict(zip(ALL8, row)), models[o].features)
+                                    for row in X8], float))
         for o in objectives
     ])
     F = np.maximum(F, 0.0)

@@ -18,6 +18,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "surrogate"))
 from kriging import Kriging  # noqa: E402
+from features import vector  # noqa: E402
 sys.path.insert(0, os.path.join(ROOT, "sampling"))
 import geom_guard  # noqa: E402
 
@@ -121,10 +122,12 @@ def constraint_violation(x, union, fixed):
     return cv + 1e-9
 
 
-def evaluate(models, X, objectives, feat_idx, union, fixed, lcb_k=0.0):
+def evaluate(models, X, objectives, union, fixed, lcb_k=0.0):
+    full = [dict(fixed, **dict(zip(union, row))) for row in X]
     mus, sds = [], []
     for o in objectives:
-        mu, sd = models[o].predict(X[:, feat_idx[o]], return_std=True)
+        Z = np.array([vector(r, models[o].features) for r in full], float)
+        mu, sd = models[o].predict(Z, return_std=True)
         mus.append(mu); sds.append(sd)
     Y = np.column_stack(mus) - lcb_k * np.column_stack(sds)
     Y = np.maximum(Y, 0.0)
@@ -160,19 +163,12 @@ def main():
     if missing:
         raise SystemExit(f"缺少模型：{missing}")
 
-    union = []
-    for m in models.values():
-        for f in m.features:
-            if f not in union:
-                union.append(f)
     fixed = {}
     for f in ALL8:
-        if f in union:
-            continue
         vals = {round(float(d[f]), 9) for d in designs if f in d}
-        if len(vals) != 1:
-            raise SystemExit(f"{f} 不参与训练但数据里不是常数")
-        fixed[f] = vals.pop()
+        if len(vals) == 1:
+            fixed[f] = vals.pop()
+    union = [f for f in ALL8 if f not in fixed]
 
     try:
         import doe
@@ -182,13 +178,13 @@ def main():
     except Exception:
         arr = np.array([[d[f] for f in union] for d in designs], float)
         lo, hi = arr.min(0), arr.max(0)
-    feat_idx = {o: [union.index(f) for f in models[o].features] for o in objectives}
+
 
     rng = np.random.default_rng(args.seed)
     d = len(union)
     sampler = qmc.LatinHypercube(d=d, seed=args.seed)
     pop = lo + sampler.random(args.pop) * (hi - lo)
-    F, cv = evaluate(models, pop, objectives, feat_idx, union, fixed, args.lcb_k)
+    F, cv = evaluate(models, pop, objectives, union, fixed, args.lcb_k)
     Fpen = F + 1e6 * (cv > 0)[:, None]
 
     for gen in range(args.gen):
@@ -209,7 +205,7 @@ def main():
             if len(off) < args.pop:
                 off.append(mutate(c2, lo, hi, rng))
         off = np.array(off[:args.pop])
-        Foff, cvoff = evaluate(models, off, objectives, feat_idx, union, fixed, args.lcb_k)
+        Foff, cvoff = evaluate(models, off, objectives, union, fixed, args.lcb_k)
         Foffpen = Foff + 1e6 * (cvoff > 0)[:, None]
         allX = np.vstack([pop, off])
         allF = np.vstack([F, Foff])
