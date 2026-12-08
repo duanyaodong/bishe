@@ -677,6 +677,68 @@ def explain_error(text: str, parsed: Dict, probe: Dict,
 # 五、主流程
 # =============================================================================
 
+def sample_global_olhs(fixed: Dict[str, float], ranges: Dict[str, List[float]],
+                      n: int, seed: int = 0) -> List[Dict]:
+    """全局基础层：在宽边界内做 OLHS + maximin，不受 LLM 分区/收缩影响。
+
+    fixed 维固定；ranges 只收缩用户明确给的范围；其余维用 doe.BOUND（默认 expanded）。
+    """
+    import random
+    import numpy as np
+
+    if n <= 0:
+        return []
+    box = {}
+    for name in NAMES:
+        if name in fixed:
+            box[name] = [float(fixed[name]), float(fixed[name])]
+        else:
+            lo, hi = BOUND[name]
+            if name in ranges:
+                lo = max(lo, float(ranges[name][0]))
+                hi = min(hi, float(ranges[name][1]))
+            box[name] = [lo, hi]
+    free = [x for x in NAMES if box[x][1] > box[x][0] + 1e-12]
+    if not free:
+        r = {x: box[x][0] for x in NAMES}
+        rec = guard.judge(r, with_slack=False)
+        return [{**r, "zone": "BASE", "margin": rec.get("margin")}] if rec["verdict"] == "PASS" else []
+
+    rng = random.Random(seed)
+    pool = max(n * 6, n + 60)
+    rows, pts = [], []
+    for _ in range(4):
+        X = doe._lhs_raw(pool, len(NAMES), rng)
+        rows, pts = [], []
+        for u in X:
+            r = {name: box[name][0] + (box[name][1] - box[name][0]) * v
+                 for name, v in zip(NAMES, u)}
+            rec = guard.judge(r, with_slack=False)
+            if rec["verdict"] != "PASS":
+                continue
+            rows.append({**r, "zone": "BASE", "margin": rec.get("margin")})
+            pts.append([(r[x] - box[x][0]) / max(box[x][1] - box[x][0], 1e-12)
+                        for x in free])
+        if len(rows) >= n:
+            break
+        pool *= 2
+    if len(rows) < n:
+        return rows
+
+    P = np.asarray(pts, float)
+    center = np.full(len(free), 0.5)
+    first = int(np.argmax(((P - center) ** 2).sum(axis=1)))
+    selected = [first]
+    dmin = ((P - P[first]) ** 2).sum(axis=1)
+    dmin[first] = -1
+    for _ in range(n - 1):
+        i = int(np.argmax(dmin))
+        selected.append(i)
+        dmin = np.minimum(dmin, ((P - P[i]) ** 2).sum(axis=1))
+        dmin[selected] = -1
+    return [rows[i] for i in selected]
+
+
 def run(text: str = "", raw_json: Optional[Dict] = None, n: Optional[int] = None,
         model: Optional[str] = None, seed: int = 1, out_dir: str = "",
         quiet: bool = False,
@@ -768,29 +830,34 @@ def run(text: str = "", raw_json: Optional[Dict] = None, n: Optional[int] = None
             _dump(result, out_dir, quiet)
             return result
 
-    # ④ 采样
-    rows = []
+    # ④ 采样：全局基础层（OLHS）+ 先验加密层（LLM 分区/收缩域）
+    base_n = max(1, int(round(0.35 * n_want)))
+    prior_n = max(0, n_want - base_n)
+    base_rows = sample_global_olhs(fixed, ranges, base_n, seed=seed + 1000)
+    prior_rows = []
     pipe_note = ""
-    if pipeline == "main":
+    warns_main = []
+    judged = 0
+
+    if pipeline == "main" and prior_n > 0:
         try:
-            spec, swarns = llm_spec(min(n_want, 2000), model, fixed, ranges)
-            # 用户区间 → 与 LLM 给的三区域求交（定值维交给 dz 处理）
+            spec, swarns = llm_spec(min(prior_n, 2000), model, fixed, ranges)
             bnd = spec["domain"]["bounds"]
             for k, (lo, hi) in ranges.items():
                 if k in bnd:
                     bnd[k] = [max(float(bnd[k][0]), lo), min(float(bnd[k][1]), hi)]
                     if bnd[k][1] <= bnd[k][0]:
                         raise RuntimeError(f"你给的 {k} 区间与 {k} 的三区域无交集")
-            res = doe.sample_by_spec(spec, n_total=min(n_want, 2000), seed=seed,
+            res = doe.sample_by_spec(spec, n_total=min(prior_n, 2000), seed=seed,
                                      verbose=False, batch=24, fixed=fixed or None)
-            rows = res["rows"]
+            prior_rows = res["rows"]
             lg = res["log"]
             gm = {z["name"]: (lg.get("per_zone", {}).get(z["name"]) or {}).get("bench", 0)
                   for z in spec["zones"]}
-            pipe_note = (f"（主流程：3% 收缩域 + 三区配额；N={lg.get('pool_size')}，"
+            judged = int(lg.get("pool_size") or 0)
+            pipe_note = (f"（两层：基础层 {base_n} OLHS + 先验层 {prior_n}；"
+                         f"先验层 3% 收缩域 + 三区配额，N={lg.get('pool_size')}，"
                          f"池内合格率 {lg.get('pool_pass_rate')}%）")
-            # validate_spec 的告警（体积口径、GOOD 分层降级等）必须带给调用方，
-            # 否则 LLM/用户看不到“某个 GOOD 指标被定值锁死”这类关键信息。
             warns_main = list(swarns or [])
             if gm.get("GOOD", 0) == 0:
                 warns_main.append("GOOD 区在给定定值下为空（域内没有满足 GOOD 谓词的点），"
@@ -798,15 +865,35 @@ def run(text: str = "", raw_json: Optional[Dict] = None, n: Optional[int] = None
         except Exception as e:
             return {"ok": False, "reason": "SPEC_FAILED", "fixed": fixed,
                     "ranges": ranges,
-                    "message": f"采样域生成失败（G4 主流程需要云端 LLM）："
+                    "message": f"先验加密层采样失败（需要云端 LLM）："
                                f"{type(e).__name__}: {e}"}
-    if pipeline != "main":
-        smp = sample_in_slice(fixed, ranges, min(n_want, 2000), seed=seed)
-        rows = smp["rows"]
-        judged = smp["drawn"]
-        warns_main = []
-    else:
-        judged = res["log"].get("pool_size") or len(rows)
+    elif prior_n > 0:
+        smp = sample_in_slice(fixed, ranges, min(prior_n, 2000), seed=seed)
+        prior_rows = smp["rows"]
+        judged = int(smp.get("drawn") or len(prior_rows))
+        pipe_note = f"（两层：基础层 {base_n} OLHS + 先验层 {len(prior_rows)}）"
+
+    # 合并去重；不足时用全局 OLHS 回填
+    rows, seen = [], set()
+    for r in base_rows + prior_rows:
+        key = tuple(round(float(r[k]), 6) for k in NAMES)
+        if key in seen:
+            continue
+        seen.add(key)
+        rows.append(r)
+    if len(rows) < n_want:
+        extra = sample_global_olhs(fixed, ranges, max(20, n_want - len(rows)),
+                                   seed=seed + 3000)
+        for r in extra:
+            key = tuple(round(float(r[k]), 6) for k in NAMES)
+            if key in seen:
+                continue
+            seen.add(key)
+            rows.append(r)
+            if len(rows) >= n_want:
+                break
+    judged = max(judged, len(rows), len(base_rows) + len(prior_rows))
+
     ms = [r["margin"] for r in rows if r.get("margin") is not None]
     zc = Counter(r.get("zone", "?") for r in rows)
     warns = warns_main + (good_unreachable(fixed, ranges) if pipeline != "main" else [])
