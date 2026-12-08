@@ -40,7 +40,7 @@ from kriging import Kriging, metrics  # noqa: E402
 ALL8 = ["L", "D", "wheelbase", "a_ratio", "c_ratio", "n", "arm_t", "arm_w"]
 FEATURES = {
     "Cd": ["L", "D", "a_ratio", "c_ratio", "n"],
-    "u_max_mm": ["wheelbase", "arm_t", "arm_w", "D", "a_ratio", "c_ratio", "n"],
+    "u_avg_mm": ["wheelbase", "arm_t", "arm_w", "D", "a_ratio", "c_ratio", "n"],
     "mass_total_g": ALL8,
 }
 
@@ -84,7 +84,7 @@ def load_rows(manifest, fea_csv, cd_csv, fixed, empirical=False):
             continue
         rec = {k: float(dg[k]) for k in ALL8 if k in dg}
         rec["case"] = case
-        rec["u_max_mm"] = float(fea[case]["u_max_mm"])
+        rec["u_avg_mm"] = float(fea[case].get("u_avg_mm") or fea[case]["u_max_mm"])
         rec["mass_total_g"] = float(fea[case]["mass_total_g"])
         rec["Cd"] = float(cfd[case]["Cd"]) if case in cfd and cfd[case].get("Cd") else None
         rows.append(rec)

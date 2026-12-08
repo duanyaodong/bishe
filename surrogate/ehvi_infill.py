@@ -22,7 +22,7 @@ sys.path.insert(0, os.path.join(ROOT, "surrogate"))
 from kriging import Kriging  # noqa: E402
 
 ALL8 = ["L", "D", "wheelbase", "a_ratio", "c_ratio", "n", "arm_t", "arm_w"]
-DEFAULT_OBJ = ["mass_total_g", "u_max_mm", "Cd"]
+DEFAULT_OBJ = ["mass_total_g", "u_avg_mm", "Cd"]
 
 
 def main():

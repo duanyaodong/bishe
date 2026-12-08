@@ -38,7 +38,7 @@ MOTOR_EACH_G = 35.90
 
 FIELDS = ["case", "L", "D", "wheelbase", "a_ratio", "c_ratio", "arm_t", "arm_w",
           "mass_frame_g", "mass_total_g", "F_net_N", "u_max_mm",
-          "u_max_global_mm",
+          "u_avg_mm", "u_max_pad_mm", "u_max_global_mm",
           "nodes", "elems",
           "ok", "error"]
 
@@ -88,6 +88,8 @@ def main(argv=None) -> int:
     ap.add_argument("--nproc", type=int, default=4)
     ap.add_argument("--skip-convert", action="store_true", help="x_t 已存在，跳过转换")
     ap.add_argument("--out", default="", help="输出目录（默认 run_dir）")
+    ap.add_argument("--validation-stress", action="store_true",
+                    help="额外输出 sigma_avg/sigma_max/eps_avg/eps_max（仅验证用）")
     args = ap.parse_args(argv)
 
     run_dir, cases, skipped = load_cases(args.manifest)
@@ -145,11 +147,13 @@ def main(argv=None) -> int:
     out_dir = os.path.abspath(args.out or run_dir)
     os.makedirs(out_dir, exist_ok=True)
     csv_path = os.path.join(out_dir, "fea_results.csv")
+    fields = FIELDS + (["sigma_avg_mpa", "sigma_max_mpa", "eps_avg", "eps_max"]
+                       if args.validation_stress else [])
     with open(csv_path, "w", newline="", encoding="utf-8-sig") as f:
-        w = csv.DictWriter(f, fieldnames=FIELDS, extrasaction="ignore")
+        w = csv.DictWriter(f, fieldnames=fields, extrasaction="ignore")
         w.writeheader()
         for r in results:
-            w.writerow({k: r.get(k) for k in FIELDS})
+            w.writerow({k: r.get(k) for k in fields})
 
     ok = [r for r in results if r.get("ok")]
     u = sorted(r["u_max_mm"] for r in ok)

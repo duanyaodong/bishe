@@ -22,7 +22,7 @@ sys.path.insert(0, os.path.join(ROOT, "sampling"))
 import geom_guard  # noqa: E402
 
 ALL8 = ["L", "D", "wheelbase", "a_ratio", "c_ratio", "n", "arm_t", "arm_w"]
-DEFAULT_OBJ = ["mass_total_g", "u_max_mm", "Cd"]   # 质量、刚度、Cd，全部最小化
+DEFAULT_OBJ = ["mass_total_g", "u_avg_mm", "Cd"]   # 质量、刚度（四座平均）、Cd
 
 
 def dominates(a, b):

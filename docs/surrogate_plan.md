@@ -278,3 +278,13 @@
 - 采样/建模/训练/优化/评价默认都使用 expanded；
 - original / process 通过 `--bounds-profile` 显式切换；
 - 默认建模已验证：扩域样本不传 profile 也能通过。
+
+## 22. 干净 240 + 四座平均 + 验证回填（2026-12-08）
+
+- 干净 240 点 maximin DoE（expanded）；240/240 FEA；
+- 刚度改为四座平均 `u_avg_mm`；
+- CV：u R² 0.977/MedAPE 6.79%，mass R² 0.934/MedAPE 2.13%；
+- 4 个 Pareto 验证点：mass 误差 3.7–6.9%，u 误差 6.9–63.3%；
+- 回填 4 点重训 244：u R² 0.979/6.70%，mass 0.936/2.21%；
+- 3 seed pilot：HV 0.995±0.001，IGD 0.168±0.072；k=0/0.5/1/2 已跑小预算对照；
+- 详见 `docs/p0_resolution.md`。

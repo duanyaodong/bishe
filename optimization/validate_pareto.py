@@ -47,7 +47,7 @@ def main():
 
     if "mass_total_g" in rows[0]:
         picks.append((rows[pick(rows, "mass_total_g", "min")], "min_mass"))
-    ucol = "u_tip_mm" if "u_tip_mm" in rows[0] else ("u_max_mm" if "u_max_mm" in rows[0] else None)
+    ucol = "u_avg_mm" if "u_avg_mm" in rows[0] else ("u_max_mm" if "u_max_mm" in rows[0] else None)
     if ucol:
         picks.append((rows[pick(rows, ucol, "min")], f"min_{ucol}"))
     if "Cd" in rows[0]:
@@ -67,6 +67,7 @@ def main():
         out_rows.append(row)
 
     fields = ALL8 + ["reason"] + [k for k in rows[0] if k not in ALL8]
+    os.makedirs(os.path.dirname(out), exist_ok=True)
     with open(out, "w", newline="", encoding="utf-8-sig") as f:
         w = csv.DictWriter(f, fieldnames=fields, extrasaction="ignore")
         w.writeheader(); w.writerows(out_rows)

@@ -207,15 +207,21 @@ def solve_one(mapdl, rec, L=None, d=None, wheelbase=None, k=1.5,
         disp = np.asarray(mapdl.post_processing.nodal_displacement("NORM"))
         eqv = np.asarray(mapdl.post_processing.nodal_eqv_stress())
         out["u_max_mm"] = round(float(disp.max()) * 1000.0, 6)     # m → mm
-        # 电机座中心点的局部位移（比全局最大更稳定）
+        # 四个电机座中心位移（比全局最大/单座更稳定）
         try:
             coords = np.asarray(mapdl.mesh.nodes, dtype=float)
-            cy = rm * math.cos(math.radians(45.0))
-            cz = rm * math.sin(math.radians(45.0))
-            target = np.array([x_mid * S, cy * S, cz * S])
-            idx = int(np.argmin(((coords - target) ** 2).sum(axis=1)))
-            out["u_tip_mm"] = round(float(disp[idx]) * 1000.0, 6)
+            vals = []
+            for cy, cz in centers:
+                target = np.array([x_mid * S, cy * S, cz * S])
+                idx = int(np.argmin(((coords - target) ** 2).sum(axis=1)))
+                vals.append(float(disp[idx]) * 1000.0)
+            out["u_pad_mm"] = [round(v, 6) for v in vals]
+            out["u_avg_mm"] = round(float(np.mean(vals)), 6)
+            out["u_max_pad_mm"] = round(float(np.max(vals)), 6)
+            out["u_tip_mm"] = out["u_avg_mm"]   # 兼容旧字段
         except Exception as exc:  # noqa: BLE001
+            out["u_avg_mm"] = None
+            out["u_max_pad_mm"] = None
             out["u_tip_mm"] = None
             out["u_tip_err"] = str(exc)[:100]
         out["sigma_max_mpa"] = round(float(eqv.max()) / 1e6, 4)    # Pa → MPa

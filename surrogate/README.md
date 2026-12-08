@@ -186,3 +186,9 @@ $env:PYTHONIOENCODING="utf-8"
 - `process`：在 expanded 上 arm_t≥4、arm_w≥16。
 
 三者默认都是 `expanded`；需要对照时显式传 `--bounds-profile original` 或 `process`。
+
+## 四座平均位移与干净 DoE（2026-12-08）
+
+- FEA 输出 `u_avg_mm`（四个电机座中心位移的平均）、`u_max_pad_mm`，训练/优化默认用 `u_avg_mm`；
+- 干净 DoE：`sampling/clean_doe.py --n 240 --bounds-profile expanded --out ...`；
+- 验证应力：FEA 加 `--validation-stress`，额外输出 `sigma_avg_mpa`、`sigma_max_mpa`、`eps_avg`、`eps_max`（仅验证，不进训练）。

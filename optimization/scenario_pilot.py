@@ -12,9 +12,9 @@ import os
 
 ALL8 = ["L", "D", "wheelbase", "a_ratio", "c_ratio", "n", "arm_t", "arm_w"]
 SCEN = [
-    ("lightweight", "mass_total_g", {"u_max_mm": 0.05, "Cd": 0.11}),
-    ("stiffness", "u_max_mm", {"mass_total_g": 350.0, "Cd": 0.11}),
-    ("low_drag", "Cd", {"mass_total_g": 350.0, "u_max_mm": 0.05}),
+    ("lightweight", "mass_total_g", {"u_avg_mm": 0.05, "Cd": 0.11}),
+    ("stiffness", "u_avg_mm", {"mass_total_g": 350.0, "Cd": 0.11}),
+    ("low_drag", "Cd", {"mass_total_g": 350.0, "u_avg_mm": 0.05}),
 ]
 
 

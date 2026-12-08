@@ -79,3 +79,9 @@
 ```
 
 同一套模型可切换 profile 做对照；`evaluate.py` 也支持 `--bounds-profile`。
+
+## 四座平均与验证（2026-12-08）
+
+- 默认刚度目标是 `u_avg_mm`（四座平均），不是单座；
+- `validate_pareto.py` 选 knee/min mass/min u/min Cd；
+- FEA 验证加 `--validation-stress` 可输出应力/应变，用于后验强度校核。
