@@ -86,6 +86,8 @@ def main(argv=None) -> int:
     ap.add_argument("--limit", type=int, default=0, help="只算前 N 个（0=全部）")
     ap.add_argument("--k", type=float, default=1.5, help="悬停拉力系数")
     ap.add_argument("--nproc", type=int, default=4)
+    ap.add_argument("--smrtsize", type=int, default=2,
+                    help="机架网格 smrtsize（越小越密）")
     ap.add_argument("--skip-convert", action="store_true", help="x_t 已存在，跳过转换")
     ap.add_argument("--out", default="", help="输出目录（默认 run_dir）")
     ap.add_argument("--validation-stress", action="store_true",
@@ -123,7 +125,7 @@ def main(argv=None) -> int:
     results = []
     try:
         for i, c in enumerate(ready):
-            out = bs.solve_one(mapdl, c, k=args.k)
+            out = bs.solve_one(mapdl, c, k=args.k, frame_smrtsize=args.smrtsize)
             # 输出口径：u_max_mm = 电机座中心位移；全局最大值另存 u_max_global_mm
             out["u_max_global_mm"] = out.get("u_max_mm")
             if out.get("u_tip_mm") is not None:
