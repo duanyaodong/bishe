@@ -86,8 +86,8 @@ def main(argv=None) -> int:
     ap.add_argument("--limit", type=int, default=0, help="只算前 N 个（0=全部）")
     ap.add_argument("--k", type=float, default=1.5, help="悬停拉力系数")
     ap.add_argument("--nproc", type=int, default=4)
-    ap.add_argument("--smrtsize", type=int, default=2,
-                    help="机架网格 smrtsize（越小越密）")
+    ap.add_argument("--smrtsize", type=int, default=1,
+                    help="机架网格 smrtsize（越小越密；默认 1 细网格）")
     ap.add_argument("--skip-convert", action="store_true", help="x_t 已存在，跳过转换")
     ap.add_argument("--out", default="", help="输出目录（默认 run_dir）")
     ap.add_argument("--validation-stress", action="store_true",
