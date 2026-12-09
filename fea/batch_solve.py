@@ -150,7 +150,7 @@ def solve_one(mapdl, rec, L=None, d=None, wheelbase=None, k=1.5,
         mapdl.mshape(1, "3D")
         if elem_size:
             mapdl.allsel()
-            mapdl.esize(float(elem_size))   # 固定单元尺寸，便于按比例细化
+            mapdl.esize(float(elem_size) * S)   # mm → 模型单位（S=1e-3）
         else:
             mapdl.smrtsize(int(frame_smrtsize))
         mapdl.vmesh("ALL")
