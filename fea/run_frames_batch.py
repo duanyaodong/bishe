@@ -90,6 +90,10 @@ def main(argv=None) -> int:
                     help="机架网格 smrtsize（越小越密；默认 1 细网格）")
     ap.add_argument("--elem-size", type=float, default=None,
                     help="固定单元尺寸 mm（覆盖 smrtsize，用于细网格检查）")
+    ap.add_argument("--krefine-level", type=int, default=0,
+                    help="网格生成后再做 KREFINE 局部加密的等级（0=关闭）")
+    ap.add_argument("--krefine-local", action="store_true",
+                    help="只对四条机臂象限的关键点做局部 KREFINE")
     ap.add_argument("--skip-convert", action="store_true", help="x_t 已存在，跳过转换")
     ap.add_argument("--out", default="", help="输出目录（默认 run_dir）")
     ap.add_argument("--validation-stress", action="store_true",
@@ -129,7 +133,9 @@ def main(argv=None) -> int:
         for i, c in enumerate(ready):
             out = bs.solve_one(mapdl, c, k=args.k,
                                frame_smrtsize=args.smrtsize,
-                               elem_size=args.elem_size)
+                               elem_size=args.elem_size,
+                               krefine_level=args.krefine_level,
+                               krefine_local=args.krefine_local)
             # 输出口径：u_max_mm = 电机座中心位移；全局最大值另存 u_max_global_mm
             out["u_max_global_mm"] = out.get("u_max_mm")
             if out.get("u_tip_mm") is not None:

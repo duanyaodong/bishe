@@ -92,7 +92,8 @@ def convert_batch(cases, batch_dir, timeout_s=1800):
 
 # ---------------------------------------------------------------- 阶段 2：求解
 def solve_one(mapdl, rec, L=None, d=None, wheelbase=None, k=1.5,
-              frame_smrtsize=2, fix_r=50.0, elem_size=None):
+              frame_smrtsize=2, fix_r=50.0, elem_size=None,
+              krefine_level=0, krefine_local=False):
     """在已启动的 MAPDL 会话里求解一个样本（会先 clear）。
 
     几何尺寸优先用 rec 里的 L / D / wheelbase（8 维样本逐行不同）；
@@ -156,6 +157,26 @@ def solve_one(mapdl, rec, L=None, d=None, wheelbase=None, k=1.5,
         mapdl.vmesh("ALL")
         mapdl.run("NUMMRG,NODE,1e-4")
         mapdl.run("NUMCMP,NODE")
+        if krefine_level:
+            if krefine_local:
+                # 四条机臂象限内的关键点：r 从 D/2 到 rm，x 在机架板附近
+                for sy in (-1, 1):
+                    for sz in (-1, 1):
+                        ylo, yhi = sorted((sy * d / 2.0, sy * rm))
+                        zlo, zhi = sorted((sz * d / 2.0, sz * rm))
+                        mapdl.ksel("S", "LOC", "X", (x_mid - 2.0) * S, (x_mid + 2.0) * S)
+                        mapdl.ksel("R", "LOC", "Y", ylo * S, yhi * S)
+                        mapdl.ksel("R", "LOC", "Z", zlo * S, zhi * S)
+                        nkp = int(mapdl.get_value(entity="KP", item1="COUNT"))
+                        if nkp:
+                            mapdl.krefine("ALL", level=str(int(krefine_level)),
+                                          depth="1", post="CLEAN")
+                mapdl.allsel()
+            else:
+                mapdl.allsel()
+                mapdl.krefine("ALL", level=str(int(krefine_level)), depth="1", post="CLEAN")
+            mapdl.run("NUMMRG,NODE,1e-4")
+            mapdl.run("NUMCMP,NODE")
         out["nodes"] = int(mapdl.get_value(entity="NODE", item1="COUNT"))
         out["elems"] = int(mapdl.get_value(entity="ELEM", item1="COUNT"))
 
