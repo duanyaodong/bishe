@@ -19,6 +19,7 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "surrogate"))
 from kriging import Kriging  # noqa: E402
 from features import vector  # noqa: E402
+from hybrid_u import load_hybrid  # noqa: E402
 sys.path.insert(0, os.path.join(ROOT, "sampling"))
 import geom_guard  # noqa: E402
 
@@ -157,8 +158,10 @@ def main():
     designs = [c["design"] for c in man.get("cases", []) if c.get("ok")]
     models = {}
     for f in sorted(os.listdir(args.models)):
-        if f.endswith(".npz"):
+        if f.endswith(".npz") and not f.endswith("_local.npz"):
             models[f[:-4]] = Kriging.load(os.path.join(args.models, f))
+    if "u_avg_mm" in models:
+        models["u_avg_mm"] = load_hybrid(args.models, models["u_avg_mm"])
     missing = [o for o in objectives if o not in models]
     if missing:
         raise SystemExit(f"缺少模型：{missing}")

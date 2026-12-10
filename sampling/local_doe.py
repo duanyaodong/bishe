@@ -46,17 +46,15 @@ def main():
         raise SystemExit(f"{args.response} 没有 bad_regions")
     prof = doe.PROFILES[args.bounds_profile]
 
-    # 区域并集（按 base 变量）
-    region = {}
+    # 每个变量只取误差最大的分箱，避免并集成全范围
+    best = {}
     for r in regs:
         f = r["feature"]
         if f not in FREE:
             continue
-        lo, hi = float(r["lo"]), float(r["hi"])
-        if f in region:
-            region[f] = [min(region[f][0], lo), max(region[f][1], hi)]
-        else:
-            region[f] = [lo, hi]
+        if f not in best or r.get("MedAPE", 0) > best[f].get("MedAPE", 0):
+            best[f] = r
+    region = {f: [float(r["lo"]), float(r["hi"])] for f, r in best.items()}
 
     box = {}
     for f in FREE:

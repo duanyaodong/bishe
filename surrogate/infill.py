@@ -26,6 +26,7 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "surrogate"))
 from kriging import Kriging  # noqa: E402
 from features import vector  # noqa: E402
+from hybrid_u import load_hybrid  # noqa: E402
 
 ALL8 = ["L", "D", "wheelbase", "a_ratio", "c_ratio", "n", "arm_t", "arm_w"]
 DEFAULT_W = {"Cd": 0.15, "u_max_mm": 0.20, "sigma_max_mpa": 0.20,
@@ -47,7 +48,7 @@ def parse_weights(s):
 def load_models(models_dir):
     models = {}
     for f in sorted(os.listdir(models_dir)):
-        if not f.endswith(".npz"):
+        if not f.endswith(".npz") or f.endswith("_local.npz"):
             continue
         name = f[:-4]
         try:
@@ -56,6 +57,8 @@ def load_models(models_dir):
                 models[name] = m
         except Exception as exc:  # noqa: BLE001
             print(f"[infill] 跳过 {f}: {exc}")
+    if "u_avg_mm" in models:
+        models["u_avg_mm"] = load_hybrid(models_dir, models["u_avg_mm"])
     return models
 
 

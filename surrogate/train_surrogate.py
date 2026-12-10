@@ -219,6 +219,21 @@ def train_one(name, rows, fixed, args):
     final.features = feats
     os.makedirs(os.path.join(args.out, "models"), exist_ok=True)
     final.save(os.path.join(args.out, "models", f"{name}.npz"))
+    local_info = None
+    if name == "u_avg_mm" and "arm_t" in feats:
+        arm = X[:, feats.index("arm_t")]
+        lo = float(getattr(args, "local_u_low", 4.5))
+        hi = float(getattr(args, "local_u_high", 6.0))
+        mask = (arm >= lo) & (arm < hi)
+        if mask.sum() >= 20:
+            local = Kriging(nugget=float(getattr(args, "local_u_nugget", 1e-3)),
+                            n_restart=args.n_restart, seed=args.seed,
+                            log_y=use_log, trend="linear")
+            local.fit(X[mask], y[mask], bounds=bounds)
+            local.features = feats
+            local.save(os.path.join(args.out, "models", "u_avg_mm_local.npz"))
+            local_info = {"lo": lo, "hi": hi, "n": int(mask.sum()),
+                          "nugget": float(getattr(args, "local_u_nugget", 1e-3))}
     diag = _diagnostics(y, final.predict(X), args.out, name)
 
     accept = getattr(args, "accept_metric", "medape")
@@ -235,6 +250,7 @@ def train_one(name, rows, fixed, args):
         "P90APE_holdout": round(cv["P90APE_mean"], 2),
         "accept_metric": accept,
         "pass": passed,
+        "local_u": local_info,
         "diagnostics": diag,
     }
 
@@ -281,6 +297,9 @@ def main():
                     choices=["original", "expanded", "process"])
     ap.add_argument("--log-y", default="auto", choices=["auto", "all", "none"],
                     help="正响应 log 变换；auto=全正时启用")
+    ap.add_argument("--local-u-low", type=float, default=4.5)
+    ap.add_argument("--local-u-high", type=float, default=6.0)
+    ap.add_argument("--local-u-nugget", type=float, default=1e-3)
     ap.add_argument("--synthetic", action="store_true")
     args = ap.parse_args()
 

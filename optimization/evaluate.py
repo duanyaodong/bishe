@@ -23,6 +23,7 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "surrogate"))
 from kriging import Kriging  # noqa: E402
 from features import vector  # noqa: E402
+from hybrid_u import load_hybrid  # noqa: E402
 
 ALL8 = ["L", "D", "wheelbase", "a_ratio", "c_ratio", "n", "arm_t", "arm_w"]
 DEFAULT_OBJ = ["mass_total_g", "u_avg_mm", "Cd"]
@@ -184,8 +185,10 @@ def main():
     elif args.models:
         models = {}
         for f in os.listdir(args.models):
-            if f.endswith(".npz"):
+            if f.endswith(".npz") and not f.endswith("_local.npz"):
                 models[f[:-4]] = Kriging.load(os.path.join(args.models, f))
+        if "u_avg_mm" in models:
+            models["u_avg_mm"] = load_hybrid(args.models, models["u_avg_mm"])
         missing = [o for o in objectives if o not in models]
         if missing:
             raise SystemExit(f"模型缺目标：{missing}")
