@@ -85,3 +85,9 @@
 - 默认刚度目标是 `u_avg_mm`（四座平均），不是单座；
 - `validate_pareto.py` 选 knee/min mass/min u/min Cd；
 - FEA 验证加 `--validation-stress` 可输出应力/应变，用于后验强度校核。
+
+## 全流程优化（方案 B，2026-12-10）
+
+- 默认 `config/workflow.json`：`u_error_accept=0.15`、`lcb_k=1.5`、`bounds_profile=expanded`；
+- `chat_agent.run_optimization` 已接入：自动找/训练模型 → NSGA-II → 返回 knee/范围；
+- 手工命令与产物见 `docs/workflow_optimization.md`。

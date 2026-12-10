@@ -107,7 +107,8 @@ TOOLS = [
             "required": []}}},
     {"type": "function", "function": {
         "name": "run_optimization",
-        "description": "进入多目标优化阶段（当前未接入，会返回前置条件）。",
+        "description": "进入多目标优化阶段：自动找最新代理模型（没有就先训练），"
+                       "用 NSGA-II + LCB 求 Pareto 前沿，返回 knee/范围/产物。",
         "parameters": {"type": "object", "properties": {}}}},
 ]
 
@@ -183,6 +184,10 @@ class Agent:
         self._model_seq = 0
         self.history: List[Dict[str, str]] = []
         self.verbose = False
+        self.workflow = {}
+        _cfg = os.path.join(ROOT, "config", "workflow.json")
+        if os.path.exists(_cfg):
+            self.workflow = json.load(open(_cfg, encoding="utf-8"))
         os.makedirs(self.out_root, exist_ok=True)
 
     # ---------------------------------------------------------------- LLM
@@ -410,11 +415,106 @@ class Agent:
             f"   结果：{r['csv']}（同目录 fea_results.json）",
         ])
 
+    def _latest_model_run(self):
+        root = os.path.join(self.out_root, "model_batch")
+        best = None
+        if not os.path.isdir(root):
+            return None
+        for base, _dirs, files in os.walk(root):
+            if os.path.basename(base) != "models" or "u_avg_mm.npz" not in files:
+                continue
+            run = os.path.dirname(os.path.dirname(base))
+            if not os.path.exists(os.path.join(run, "manifest.json")):
+                continue
+            score = ((2 if "surrogate_hybrid" in base else 1), os.path.getmtime(base))
+            if best is None or score > best[0]:
+                best = (score, run, base)
+        return (best[1], best[2]) if best else None
+
+    def _latest_fea_run(self):
+        root = os.path.join(self.out_root, "model_batch")
+        best = None
+        if not os.path.isdir(root):
+            return None
+        for base, _dirs, files in os.walk(root):
+            if "manifest.json" in files and "fea_results.csv" in files:
+                m = os.path.getmtime(os.path.join(base, "fea_results.csv"))
+                if best is None or m > best[0]:
+                    best = (m, base)
+        return best[1] if best else None
+
+    def run_optimization(self) -> Dict:
+        """自动准备模型并跑 NSGA-II；u 按 15% 工程误差、LCB k=1.5 保守处理。"""
+        py = os.path.join(ROOT, ".venv", "Scripts", "python.exe")
+        model = self._latest_model_run()
+        if model:
+            run_dir, models_dir = model
+        else:
+            run_dir = self._latest_fea_run()
+            if not run_dir:
+                return {"ok": False, "error": "还没有建模/仿真批次"}
+            cd = os.path.join(run_dir, "cd_empirical.csv")
+            if not os.path.exists(cd):
+                rc = subprocess.run([py, os.path.join(ROOT, "aero", "empirical_cd.py"),
+                                     "--manifest", os.path.join(run_dir, "manifest.json")],
+                                    cwd=ROOT, capture_output=True, text=True,
+                                    encoding="utf-8", errors="replace", timeout=600)
+                if rc.returncode:
+                    return {"ok": False, "error": "经验 Cd 生成失败：" + (rc.stderr or "")[-300:]}
+            models_dir = os.path.join(run_dir, "surrogate_agent", "models")
+            cmd = [py, os.path.join(ROOT, "surrogate", "train_surrogate.py"),
+                   "--manifest", os.path.join(run_dir, "manifest.json"),
+                   "--empirical", "--cd-file", cd,
+                   "--out", os.path.join(run_dir, "surrogate_agent"),
+                   "--trend", "auto", "--accept-metric", "medape",
+                   "--log-y", "auto", "--bounds-profile", "expanded",
+                   "--cv-folds", "5", "--cv-repeats", "5", "--nugget", "0.01"]
+            tr = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True,
+                                encoding="utf-8", errors="replace", timeout=3600)
+            if tr.returncode:
+                return {"ok": False, "error": "代理训练失败：" + (tr.stderr or "")[-400:]}
+
+        out = os.path.join(run_dir, "optimization_agent")
+        if not os.path.exists(models_dir):
+            return {"ok": False, "error": f"模型目录不存在：{models_dir}"}
+        lcb_k = float(self.workflow.get("lcb_k", 1.5))
+        profile = self.workflow.get("bounds_profile", "expanded")
+        cmd = [py, os.path.join(ROOT, "optimization", "nsga2.py"),
+               "--manifest", os.path.join(run_dir, "manifest.json"),
+               "--models", models_dir, "--out", out,
+               "--pop", "150", "--gen", "200", "--lcb-k", str(lcb_k),
+               "--bounds-profile", profile]
+        t0 = time.time()
+        try:
+            proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True,
+                                  encoding="utf-8", errors="replace", timeout=3600)
+        except subprocess.TimeoutExpired:
+            return {"ok": False, "error": "优化超时（>1 h）"}
+        meta_path = os.path.join(out, "pareto_front.json")
+        if not os.path.exists(meta_path):
+            return {"ok": False, "error": "优化没有产出 Pareto：" + (proc.stderr or "")[-400:]}
+        meta = json.load(open(meta_path, encoding="utf-8"))
+        return {"ok": True, "run_dir": self._rel(run_dir),
+                "n_pareto": meta.get("n_front"), "objectives": meta.get("objectives"),
+                "ranges": meta.get("objective_ranges"), "knee": meta.get("knee"),
+                "lcb_k": meta.get("lcb_k"),
+                "u_error_accept": float(self.workflow.get("u_error_accept", 0.15)),
+                "pareto": self._rel(meta_path), "elapsed_s": round(time.time() - t0, 1)}
+
+    def fmt_optimization(self, r: Dict) -> str:
+        if not r.get("ok"):
+            return f"❌ 优化没跑成：{r.get('error')}"
+        k = r.get("knee", {})
+        lines = [f"✅ 多目标优化完成：{r['n_pareto']} 个 Pareto 点，用时 {r['elapsed_s']} s",
+                 f"   LCB k={r['lcb_k']}；u 误差按 {r['u_error_accept']*100:.0f}% 接受"]
+        if k:
+            lines.append(f"   knee：mass={k.get('mass_total_g')} g，u={k.get('u_avg_mm')} mm，"
+                         f"Cd={k.get('Cd')}")
+        lines.append(f"   结果：{r['pareto']}")
+        return "\n".join(lines)
+
     def optimize_stage(self) -> str:
-        return ("🎯 多目标优化阶段还没有接入这条对话链路。\n"
-                "   前置：批量有限元产出的 mass/u/Cd。\n"
-                "   设计：你给的定值维固定（搜索边界=[v,v]），只优化被采样补齐的那几维；\n"
-                "   接口：fea_results.csv → Kriging 代理模型 → NSGA-II → pareto.csv。")
+        return self.fmt_optimization(self.run_optimization())
 
     # ---------------------------------------------------------------- tool calling
     def _combined(self, plan_fixed, plan_ranges) -> Dict:
@@ -478,11 +578,7 @@ class Agent:
                                     int(args.get("limit") or 0),
                                     float(args.get("k") or 1.5))
             if name == "run_optimization":
-                return {"ok": False, "stage": "optimize",
-                        "missing": ["批量有限元产出 mass/u/Cd（fea_results.csv + cd_empirical.csv）",
-                                    "Kriging 代理模型",
-                                    "NSGA-II 多目标求解与 Pareto 筛选"],
-                        "message": self.optimize_stage()}
+                return self.run_optimization()
             if name in ("check_parameters", "run_sampling"):
                 merged = self._combined(args.get("fixed"), args.get("ranges"))
                 if name == "check_parameters":
