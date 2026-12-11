@@ -739,6 +739,31 @@ def sample_global_olhs(fixed: Dict[str, float], ranges: Dict[str, List[float]],
     return [rows[i] for i in selected]
 
 
+def _active_pick(existing, pool, k, fixed=None):
+    """覆盖驱动的主动选点：从候选池里贪心选离已有样本最远的点。"""
+    import numpy as np
+    from scipy.spatial.distance import cdist
+    fixed = fixed or {}
+    names = [x for x in NAMES if x not in fixed]
+    if not pool or k <= 0:
+        return []
+    span = np.array([max(1e-9, BOUND[x][1] - BOUND[x][0]) for x in names], float)
+    E = np.array([[float(r[x]) for x in names] for r in existing], float)
+    P = np.array([[float(r[x]) for x in names] for r in pool], float)
+    if len(E):
+        dmin = cdist(P / span, E / span).min(axis=1)
+    else:
+        dmin = np.full(len(P), np.inf)
+    picked = []
+    for _ in range(min(k, len(P))):
+        i = int(np.argmax(dmin))
+        picked.append(pool[i])
+        d = cdist(P / span, (P[i:i+1]) / span).ravel()
+        dmin = np.minimum(dmin, d)
+        dmin[i] = -1
+    return picked
+
+
 def run(text: str = "", raw_json: Optional[Dict] = None, n: Optional[int] = None,
         model: Optional[str] = None, seed: int = 1, out_dir: str = "",
         quiet: bool = False,
@@ -829,6 +854,52 @@ def run(text: str = "", raw_json: Optional[Dict] = None, n: Optional[int] = None
                            "hints": hints, "message": msg})
             _dump(result, out_dir, quiet)
             return result
+
+    # ④ 支线 C：45% 全局 OLHS + 35% 原 LLM 分区/收缩 + 20% 主动选点
+    if pipeline == "c":
+        base_n = max(1, int(round(0.45 * n_want)))
+        prior_n = max(0, int(round(0.35 * n_want)))
+        active_n = max(0, n_want - base_n - prior_n)
+        base_rows = sample_global_olhs(fixed, ranges, base_n, seed=seed + 1000)
+        try:
+            spec, swarns = llm_spec(min(prior_n, 2000), model, fixed, ranges)
+            res = doe.sample_by_spec(spec, n_total=min(prior_n, 2000), seed=seed,
+                                     verbose=False, batch=24, fixed=fixed or None)
+            prior_rows = res["rows"]
+        except Exception as e:
+            return {"ok": False, "reason": "SPEC_FAILED", "fixed": fixed,
+                    "ranges": ranges,
+                    "message": f"方案 C 的 LLM 先验层失败：{type(e).__name__}: {e}"}
+        pool = sample_global_olhs(fixed, ranges, max(active_n * 20, active_n + 20),
+                                  seed=seed + 5000)
+        active_rows = _active_pick(base_rows + prior_rows, pool, active_n, fixed)
+        rows, seen = [], set()
+        for r in base_rows + prior_rows + active_rows:
+            key = tuple(round(float(r[k]), 6) for k in NAMES)
+            if key in seen:
+                continue
+            seen.add(key); rows.append(r)
+        if len(rows) < n_want:
+            extra = sample_global_olhs(fixed, ranges, n_want - len(rows) + 20,
+                                       seed=seed + 7000)
+            for r in extra:
+                key = tuple(round(float(r[k]), 6) for k in NAMES)
+                if key not in seen:
+                    seen.add(key); rows.append(r)
+                if len(rows) >= n_want:
+                    break
+        rows = rows[:n_want]
+        zc = {z: 0 for z in ("BASE", "GOOD", "RISK", "FILL")}
+        for r in rows:
+            zc[r.get("zone", "BASE")] = zc.get(r.get("zone", "BASE"), 0) + 1
+        result = {"ok": len(rows) > 0, "reason": None if rows else "NO_SAMPLE",
+                  "fixed": fixed, "ranges": ranges, "pipeline": "c",
+                  "warnings": list(swarns or []),
+                  "samples": {"requested": n_want, "delivered": len(rows),
+                              "zones": zc, "csv": os.path.join(out_dir, "samples.csv")},
+                  "rows": rows, "message": f"方案 C：{base_n} OLHS + {len(prior_rows)} LLM + {len(active_rows)} 主动"}
+        _dump(result, out_dir, quiet)
+        return result
 
     # ④ 采样：全局基础层（OLHS）+ 先验加密层（LLM 分区/收缩域）
     base_n = max(1, int(round(0.35 * n_want)))
@@ -960,7 +1031,7 @@ def main(argv=None) -> int:
     ap.add_argument("--model", default=None, help="模型名；不给用后端默认")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--out", default="", help="输出目录")
-    ap.add_argument("--pipeline", default="slice", choices=["slice", "main"],
+    ap.add_argument("--pipeline", default="slice", choices=["slice", "main", "c"],
                     help="采样器：slice=切片均匀采样；main=收缩域+三区配额（G4 主流程）")
     ap.add_argument("--check-only", action="store_true",
                     help="只做「定值自检」（不采样、不做可行域探测）")

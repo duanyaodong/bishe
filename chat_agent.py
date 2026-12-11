@@ -561,7 +561,8 @@ class Agent:
                os.path.join(ROOT, "workflow", "engine.py"),
                "--fixed", fixed_s or "L=300,D=60", "--n", str(nn),
                "--out-root", os.path.join(self.out_root, ".."),
-               "--base-dir", base, "--max-rounds", "2"]
+               "--base-dir", base, "--max-rounds", "2",
+               "--sampling-scheme", self.workflow.get("sampling_scheme", "legacy")]
         jid = start(cmd, name="workflow")
         return {"ok": True, "job_id": jid, "status": "running",
                 "base": base, "n": nn,

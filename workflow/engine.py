@@ -29,14 +29,16 @@ COVER_MIN = 20
 
 class WorkflowEngine:
     def __init__(self, fixed=None, n=240, out_root="out", seed=1,
-                 max_rounds=2, base_dir=None, resume=False):
+                 max_rounds=2, base_dir=None, resume=False, sampling_scheme="legacy"):
         self.fixed = fixed or {}
         self.n = int(n); self.seed = int(seed); self.max_rounds = int(max_rounds)
+        self.sampling_scheme = sampling_scheme
         cfg = {}
         _cfg = os.path.join(ROOT, "config", "workflow.json")
         if os.path.exists(_cfg):
             cfg = json.load(open(_cfg, encoding="utf-8"))
         self.u_accept = float(cfg.get("u_error_accept", 0.15))
+        self.sampling_scheme = cfg.get("sampling_scheme", sampling_scheme)
         stamp = time.strftime("%Y%m%d-%H%M%S")
         self.base = os.path.abspath(base_dir or os.path.join(ROOT, out_root, "workflow", stamp))
         os.makedirs(os.path.join(self.base, "logs"), exist_ok=True)
@@ -135,7 +137,8 @@ class WorkflowEngine:
         import sample_from_nl as S
         r = S.run(raw_json={"fixed": self.fixed, "ranges": {}, "n_samples": self.n},
                   n=self.n, seed=self.seed, quiet=True,
-                  out_dir=os.path.join(self.base, "sample"), pipeline="slice")
+                  out_dir=os.path.join(self.base, "sample"),
+                  pipeline=("c" if self.sampling_scheme == "c" else "slice"))
         if not r.get("ok"):
             raise RuntimeError(f"采样失败：{r.get('reason')}")
         self.sample_csv = os.path.join(self.base, "sample", "samples.csv")
@@ -401,13 +404,15 @@ def main():
     ap.add_argument("--out-root", default="out/chat")
     ap.add_argument("--base-dir", default="")
     ap.add_argument("--resume", action="store_true")
+    ap.add_argument("--sampling-scheme", default="legacy", choices=["legacy", "c"])
     args = ap.parse_args()
     fixed = {}
     for kv in args.fixed.split(","):
         k, v = kv.split("="); fixed[k.strip()] = float(v)
     eng = WorkflowEngine(fixed=fixed, n=args.n, seed=args.seed,
                          max_rounds=args.max_rounds, out_root=args.out_root,
-                         base_dir=args.base_dir or None, resume=args.resume)
+                         base_dir=args.base_dir or None, resume=args.resume,
+                         sampling_scheme=args.sampling_scheme)
     print(json.dumps(eng.run(), ensure_ascii=False, indent=2))
 
 
