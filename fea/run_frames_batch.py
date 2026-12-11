@@ -84,6 +84,8 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="按建模 manifest 批量仿真机架")
     ap.add_argument("--manifest", required=True)
     ap.add_argument("--limit", type=int, default=0, help="只算前 N 个（0=全部）")
+    ap.add_argument("--resume", action="store_true",
+                    help="跳过已有 fea_results.csv 中 ok=true 的 case")
     ap.add_argument("--k", type=float, default=1.5, help="悬停拉力系数")
     ap.add_argument("--nproc", type=int, default=4)
     ap.add_argument("--smrtsize", type=int, default=1,
@@ -101,6 +103,13 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
 
     run_dir, cases, skipped = load_cases(args.manifest)
+    existing = []
+    if args.resume:
+        ep = os.path.join(os.path.abspath(args.out or run_dir), "fea_results.csv")
+        if os.path.exists(ep):
+            existing = list(csv.DictReader(open(ep, encoding="utf-8-sig")))
+            done = {r["case"] for r in existing if str(r.get("ok", "")).lower() == "true"}
+            cases = [c for c in cases if c["case"] not in done]
     if args.limit:
         cases = cases[:args.limit]
     print(f"[fea] manifest: {args.manifest}")
@@ -164,7 +173,7 @@ def main(argv=None) -> int:
     with open(csv_path, "w", newline="", encoding="utf-8-sig") as f:
         w = csv.DictWriter(f, fieldnames=fields, extrasaction="ignore")
         w.writeheader()
-        for r in results:
+        for r in existing + results:
             w.writerow({k: r.get(k) for k in fields})
 
     ok = [r for r in results if r.get("ok")]

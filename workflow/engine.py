@@ -1,12 +1,8 @@
 # -*- coding: utf-8 -*-
-"""端到端工作流引擎：采样→建模→FEA→Cd→合并 registry→训练→优化→验证→失败回填。
+"""端到端工作流引擎（带异常恢复 / resume / 独立测试集排除）。
 
-设计目标：异常不靠人工，全部有固定策略：
-- LLM 解析失败：调用方降级到确定性两层采样（本引擎 sample 不依赖 LLM）；
-- FEA 部分失败：只要 n_ok>0 就继续 Cd/训练，并记录 n_fail；
-- 新批次自动并入最近 registry，避免“只训练最新批次”；
-- 局部 u 模型样本不足：自动降低阈值重训；
-- 验证 >15%：自动把验证批次并入 registry、重训、重优化，最多 max_rounds。
+流程：采样→建模→FEA（失败重试/>5%阻断）→Cd→覆盖补点→合并 registry（去重/排除 holdout）
+      →训练→NSGA-II→独立验证→失败回填重训。
 """
 from __future__ import annotations
 
@@ -26,50 +22,67 @@ for p in (ROOT, os.path.join(ROOT, "sampling"), os.path.join(ROOT, "rag")):
 
 PY = os.path.join(ROOT, ".venv", "Scripts", "python.exe")
 PYFEA = os.path.join(ROOT, ".venv_fea", "Scripts", "python.exe")
+HOLDOUT = os.path.join(ROOT, "data", "holdout", "test_designs.csv")
+COVER_BAND = (4.5, 6.0)
+COVER_MIN = 20
 
 
 class WorkflowEngine:
     def __init__(self, fixed=None, n=240, out_root="out", seed=1,
-                 max_rounds=2, base_dir=None, u_accept=0.15):
+                 max_rounds=2, base_dir=None, resume=False):
         self.fixed = fixed or {}
-        self.n = int(n)
-        self.seed = int(seed)
-        self.max_rounds = int(max_rounds)
+        self.n = int(n); self.seed = int(seed); self.max_rounds = int(max_rounds)
         cfg = {}
         _cfg = os.path.join(ROOT, "config", "workflow.json")
         if os.path.exists(_cfg):
             cfg = json.load(open(_cfg, encoding="utf-8"))
-        self.u_accept = float(cfg.get("u_error_accept", u_accept))
+        self.u_accept = float(cfg.get("u_error_accept", 0.15))
         stamp = time.strftime("%Y%m%d-%H%M%S")
-        self.base = os.path.abspath(base_dir or os.path.join(out_root, "workflow", stamp))
-        os.makedirs(self.base, exist_ok=True)
+        self.base = os.path.abspath(base_dir or os.path.join(ROOT, out_root, "workflow", stamp))
+        os.makedirs(os.path.join(self.base, "logs"), exist_ok=True)
         self.state_path = os.path.join(self.base, "state.json")
-        self.state = {"base": self.base, "fixed": self.fixed, "n": self.n,
-                      "stage": "init", "round": 0, "paths": {}, "errors": []}
-        self.prev_registry = self._find_previous_registry()
-        self.run_dir = None
-        self.sample_csv = None
+        if resume and os.path.exists(self.state_path):
+            self.state = json.load(open(self.state_path, encoding="utf-8"))
+        else:
+            self.state = {"base": self.base, "fixed": self.fixed, "n": self.n,
+                          "stage": "init", "round": 0, "paths": {},
+                          "completed": [], "errors": []}
+        self.prev_registry = self.state.get("prev_registry") or self._find_previous_registry()
+        self.state["prev_registry"] = self.prev_registry
+        self.run_dir = self.state.get("paths", {}).get("run")
+        self.sample_csv = self.state.get("paths", {}).get("samples")
         self.registry = None
         self.models = None
-        self.validation_batches = []
+        self.validation_batches = list(self.state.get("validation_batches", []))
+        self.supplement_batches = list(self.state.get("supplement_batches", []))
         self.save()
 
     # ---------------------------------------------------------------- utils
     def save(self):
-        with open(self.state_path, "w", encoding="utf-8") as f:
-            json.dump(self.state, f, ensure_ascii=False, indent=2)
+        self.state["validation_batches"] = self.validation_batches
+        self.state["supplement_batches"] = self.supplement_batches
+        json.dump(self.state, open(self.state_path, "w", encoding="utf-8"),
+                  ensure_ascii=False, indent=2)
 
-    def _run(self, cmd, timeout=3600, env=None):
-        e = dict(os.environ)
-        e.pop("NOLICENSECHECK", None)
+    def _log(self, name, text):
+        p = os.path.join(self.base, "logs", f"{name}.log")
+        with open(p, "a", encoding="utf-8") as f:
+            f.write(text + "\n")
+
+    def _run(self, cmd, stage, timeout=3600, allow_fail=False):
+        e = dict(os.environ); e.pop("NOLICENSECHECK", None)
         e["PYTHONIOENCODING"] = "utf-8"
-        if env:
-            e.update(env)
         t0 = time.time()
+        self._log(stage, "$ " + " ".join(str(x) for x in cmd))
         proc = subprocess.run(cmd, cwd=ROOT, env=e, capture_output=True,
                               text=True, encoding="utf-8", errors="replace",
                               timeout=timeout)
-        return proc, round(time.time() - t0, 1)
+        sec = round(time.time() - t0, 1)
+        self._log(stage, f"[exit {proc.returncode}] {sec}s\n{proc.stdout[-2000:]}\n{proc.stderr[-2000:]}")
+        if proc.returncode and not allow_fail:
+            raise RuntimeError(f"{stage} 失败(exit {proc.returncode})：" +
+                               (proc.stderr or proc.stdout or "")[-500:])
+        return proc, sec
 
     def _latest_dir(self, root, need=("manifest.json",)):
         best = None
@@ -85,8 +98,9 @@ class WorkflowEngine:
 
     def _find_previous_registry(self):
         best = None
-        root = os.path.join(ROOT, "out")
-        for base, _dirs, files in os.walk(root):
+        for base, _d, files in os.walk(os.path.join(ROOT, "out")):
+            if base.startswith(self.base):
+                continue
             if "manifest.json" in files and "fea_results.csv" in files \
                     and "cd_empirical.csv" in files and "registry" in base.lower():
                 try:
@@ -103,13 +117,22 @@ class WorkflowEngine:
         return best[1] if best else None
 
     def _set_stage(self, stage, **kw):
-        self.state.update(stage=stage, **kw)
+        self.state.update(stage=stage, **kw); self.save()
+
+    def _done(self, name):
+        return name in self.state.get("completed", [])
+
+    def _mark(self, name):
+        if name not in self.state["completed"]:
+            self.state["completed"].append(name)
         self.save()
 
     # ---------------------------------------------------------------- stages
     def sample(self):
-        import sample_from_nl as S
+        if self._done("sample"):
+            return self.sample_csv
         self._set_stage("sample")
+        import sample_from_nl as S
         r = S.run(raw_json={"fixed": self.fixed, "ranges": {}, "n_samples": self.n},
                   n=self.n, seed=self.seed, quiet=True,
                   out_dir=os.path.join(self.base, "sample"), pipeline="slice")
@@ -118,121 +141,216 @@ class WorkflowEngine:
         self.sample_csv = os.path.join(self.base, "sample", "samples.csv")
         self.state["paths"]["samples"] = self.sample_csv
         self.state["zones"] = r.get("samples", {}).get("zones")
-        self.save()
-        return self.sample_csv
+        self._mark("sample"); return self.sample_csv
 
     def model(self):
+        if self._done("model") and self.run_dir:
+            return self.run_dir
         self._set_stage("model")
         self._run([PY, os.path.join(ROOT, "aircraft.py"), "--from-csv", self.sample_csv,
-                   "--out", os.path.join(self.base, "runs")], timeout=3600)
+                   "--out", os.path.join(self.base, "runs")], "model", timeout=3600)
         self.run_dir = self._latest_dir(os.path.join(self.base, "runs"))
         if not self.run_dir:
             raise RuntimeError("建模没有产出 manifest")
         self.state["paths"]["run"] = self.run_dir
-        self.save()
-        return self.run_dir
+        self._mark("model"); return self.run_dir
+
+    def _retry_failed(self):
+        csv_path = os.path.join(self.run_dir, "fea_results.csv")
+        rows = list(csv.DictReader(open(csv_path, encoding="utf-8-sig")))
+        failed = [r for r in rows if str(r.get("ok", "")).lower() != "true"]
+        if not failed:
+            return 0, []
+        man = json.load(open(os.path.join(self.run_dir, "manifest.json"), encoding="utf-8-sig"))
+        keep = {r["case"] for r in failed}
+        sub = [c for c in man["cases"] if c.get("case") in keep]
+        rdir = os.path.join(ROOT, "out", f"wf_retry_{os.path.basename(self.base)}")
+        shutil.rmtree(rdir, ignore_errors=True); os.makedirs(rdir)
+        sman = {"run_dir": man.get("run_dir", self.run_dir), "cases": sub}
+        json.dump(sman, open(os.path.join(rdir, "manifest.json"), "w", encoding="utf-8"),
+                  ensure_ascii=False, indent=2)
+        proc, _ = self._run([PYFEA, os.path.join(ROOT, "fea", "run_frames_batch.py"),
+                             "--manifest", os.path.join(rdir, "manifest.json"),
+                             "--smrtsize", "1", "--krefine-local",
+                             "--out", rdir], "fea_retry", timeout=3600, allow_fail=True)
+        rr = os.path.join(rdir, "fea_results.csv")
+        if not os.path.exists(rr):
+            return 0, [r.get("error", "") for r in failed]
+        new = {r["case"]: r for r in csv.DictReader(open(rr, encoding="utf-8-sig"))}
+        merged = 0; errors = []
+        for r in rows:
+            n = new.get(r["case"])
+            if n and str(n.get("ok", "")).lower() == "true":
+                r.update(n); merged += 1
+            elif str(r.get("ok", "")).lower() != "true":
+                errors.append(r.get("error", ""))
+        fields = list(rows[0].keys()) if rows else []
+        with open(csv_path, "w", newline="", encoding="utf-8-sig") as f:
+            w = csv.DictWriter(f, fieldnames=fields, extrasaction="ignore")
+            w.writeheader(); w.writerows(rows)
+        return merged, errors
 
     def fea(self):
+        if self._done("fea"):
+            return self.state.get("fea", {})
         self._set_stage("fea")
         man = os.path.join(self.run_dir, "manifest.json")
-        proc, sec = self._run([PYFEA, os.path.join(ROOT, "fea", "run_frames_batch.py"),
-                               "--manifest", man, "--smrtsize", "1"], timeout=7200)
-        res_json = os.path.join(self.run_dir, "fea_results.json")
-        if not os.path.exists(res_json):
-            raise RuntimeError("FEA 无结果：" + (proc.stderr or "")[-300:])
-        summ = json.load(open(res_json, encoding="utf-8"))
-        n_ok = int(summ.get("n_ok", 0))
-        n_fail = int(summ.get("n_fail", 0))
-        self.state["fea"] = {"n_ok": n_ok, "n_fail": n_fail, "elapsed_s": sec}
+        fcmd = [PYFEA, os.path.join(ROOT, "fea", "run_frames_batch.py"),
+                "--manifest", man, "--smrtsize", "1"]
+        if os.path.exists(os.path.join(self.run_dir, "fea_results.csv")):
+            fcmd.append("--resume")
+        self._run(fcmd, "fea", timeout=7200, allow_fail=True)
+        rows = list(csv.DictReader(open(os.path.join(self.run_dir, "fea_results.csv"),
+                                        encoding="utf-8-sig")))
+        n_ok = sum(1 for r in rows if str(r.get("ok", "")).lower() == "true")
+        n_fail = len(rows) - n_ok
+        merged, errors = self._retry_failed()
+        n_ok = sum(1 for r in csv.DictReader(open(os.path.join(self.run_dir, "fea_results.csv"),
+                                                encoding="utf-8-sig"))
+                   if str(r.get("ok", "")).lower() == "true")
+        n_fail = len(rows) - n_ok
+        info = {"n_ok": n_ok, "n_fail": n_fail, "retry_ok": merged,
+                "failure_reasons": [e for e in errors if e][:5]}
+        self.state["fea"] = info
         self.save()
         if n_ok <= 0:
-            raise RuntimeError(f"FEA 全部失败：{n_ok}/{n_fail}")
-        # 部分失败不中断，继续 Cd/训练
-        return n_ok, n_fail
+            raise RuntimeError("FEA 全部失败")
+        if n_fail / max(1, n_ok + n_fail) > 0.05:
+            raise RuntimeError(f"FEA 失败率 {n_fail}/{n_ok+n_fail} > 5%，阻止进入优化")
+        self._mark("fea"); return info
 
     def cd(self):
+        if self._done("cd"):
+            return
         self._set_stage("cd")
-        proc, sec = self._run([PY, os.path.join(ROOT, "aero", "empirical_cd.py"),
-                               "--manifest", os.path.join(self.run_dir, "manifest.json")],
-                              timeout=600)
-        cd = os.path.join(self.run_dir, "cd_empirical.csv")
-        if not os.path.exists(cd):
-            raise RuntimeError("Cd 生成失败：" + (proc.stderr or "")[-300:])
-        self.state["cd_elapsed_s"] = sec
+        self._run([PY, os.path.join(ROOT, "aero", "empirical_cd.py"),
+                   "--manifest", os.path.join(self.run_dir, "manifest.json")], "cd", timeout=600)
+        self._mark("cd")
+
+    def _arm_count(self, lo, hi):
+        n = 0
+        paths = [self.run_dir] + self.validation_batches + self.supplement_batches
+        if self.prev_registry:
+            paths.append(self.prev_registry)
+        for p in paths:
+            mp = os.path.join(p, "manifest.json")
+            if not os.path.exists(mp):
+                continue
+            try:
+                man = json.load(open(mp, encoding="utf-8-sig"))
+                for c in man.get("cases", []):
+                    if c.get("ok") and lo <= float(c["design"]["arm_t"]) < hi:
+                        n += 1
+            except Exception:  # noqa: BLE001
+                pass
+        return n
+
+    def _build_batch(self, csv_path, tag):
+        self._run([PY, os.path.join(ROOT, "aircraft.py"), "--from-csv", csv_path,
+                   "--out", os.path.join(self.base, f"runs_{tag}")], f"model_{tag}", timeout=1800)
+        rd = self._latest_dir(os.path.join(self.base, f"runs_{tag}"))
+        if not rd:
+            raise RuntimeError(f"{tag} 建模失败")
+        self._run([PYFEA, os.path.join(ROOT, "fea", "run_frames_batch.py"),
+                   "--manifest", os.path.join(rd, "manifest.json"), "--smrtsize", "1"],
+                  f"fea_{tag}", timeout=3600, allow_fail=True)
+        self._run([PY, os.path.join(ROOT, "aero", "empirical_cd.py"),
+                   "--manifest", os.path.join(rd, "manifest.json")], f"cd_{tag}", timeout=600)
+        return rd
+
+    def ensure_coverage(self):
+        have = self._arm_count(*COVER_BAND)
+        if have >= COVER_MIN:
+            self.state["coverage"] = {"band": COVER_BAND, "have": have, "supplemented": 0}
+            self.save(); return
+        need = COVER_MIN - have
+        csv_path = os.path.join(self.base, f"supplement_{need}.csv")
+        self._run([PY, os.path.join(ROOT, "sampling", "supplement.py"),
+                   "--band", str(COVER_BAND[0]), str(COVER_BAND[1]),
+                   "--need", str(need), "--out", csv_path,
+                   "--L", str(self.fixed.get("L", 300)), "--D", str(self.fixed.get("D", 60)),
+                   "--seed", str(self.seed)], "supplement", timeout=300)
+        try:
+            rd = self._build_batch(csv_path, "supp")
+            self.supplement_batches.append(rd)
+            self.state["coverage"] = {"band": COVER_BAND, "have": have,
+                                      "supplemented": need}
+        except Exception as exc:  # noqa: BLE001
+            self.state["errors"].append(f"补点失败：{exc}")
         self.save()
-        return cd
 
     def train(self, round_no=1):
+        tag = f"train_r{round_no}"
+        if self._done(tag):
+            self.registry = self.state["paths"][f"registry_r{round_no}"]
+            self.models = self.state["paths"][f"models_r{round_no}"]
+            return self.models
         self._set_stage("train", round=round_no)
-        batches = [self.run_dir] + self.validation_batches
-        prev = self.prev_registry
-        if prev and os.path.abspath(prev) not in [os.path.abspath(b) for b in batches]:
-            batches = [prev] + batches
+        batches = [self.run_dir] + self.validation_batches + self.supplement_batches
+        if self.prev_registry and os.path.abspath(self.prev_registry) not in [os.path.abspath(b) for b in batches]:
+            batches = [self.prev_registry] + batches
         out = os.path.join(self.base, f"registry_r{round_no}")
-        self._run([PY, os.path.join(ROOT, "surrogate", "registry.py"),
-                   "--batch", *batches, "--out", out], timeout=1800)
+        rcmd = [PY, os.path.join(ROOT, "surrogate", "registry.py"),
+                "--batch", *batches, "--out", out, "--mesh-version", "sm1"]
+        if os.path.exists(HOLDOUT):
+            rcmd += ["--exclude-csv", HOLDOUT]
+        self._run(rcmd, tag + "_registry", timeout=1800)
         self.registry = os.path.join(out, "manifest.json")
         models = os.path.join(self.base, f"surrogate_r{round_no}")
-        self._run([PY, os.path.join(ROOT, "surrogate", "train_surrogate.py"),
-                   "--manifest", self.registry, "--empirical",
-                   "--cd-file", os.path.join(out, "cd_empirical.csv"),
-                   "--out", models, "--trend", "auto", "--accept-metric", "medape",
-                   "--log-y", "auto", "--bounds-profile", "expanded",
-                   "--cv-folds", "3", "--cv-repeats", "3", "--nugget", "0.01",
-                   "--local-u-min", "12"], timeout=7200)
-        self.models = os.path.join(models, "models")
+        tcmd = [PY, os.path.join(ROOT, "surrogate", "train_surrogate.py"),
+                "--manifest", self.registry, "--empirical",
+                "--cd-file", os.path.join(out, "cd_empirical.csv"),
+                "--out", models, "--trend", "auto", "--accept-metric", "medape",
+                "--log-y", "auto", "--bounds-profile", "expanded",
+                "--cv-folds", "3", "--cv-repeats", "3", "--nugget", "0.01",
+                "--local-u-min", "12"]
+        self._run(tcmd, tag + "_model", timeout=7200)
         rep = json.load(open(os.path.join(models, "surrogate_report.json"), encoding="utf-8"))
-        local = rep.get("responses", {}).get("u_avg_mm", {}).get("local_u")
-        # 样本仍不足则再降阈值重训一次
-        if local is None:
-            self.state["errors"].append("u 局部模型样本不足，降阈值到 8 重训")
-            self._run([PY, os.path.join(ROOT, "surrogate", "train_surrogate.py"),
-                       "--manifest", self.registry, "--empirical",
-                       "--cd-file", os.path.join(out, "cd_empirical.csv"),
-                       "--out", models, "--trend", "auto", "--accept-metric", "medape",
-                       "--log-y", "auto", "--bounds-profile", "expanded",
-                       "--cv-folds", "3", "--cv-repeats", "3", "--nugget", "0.01",
-                       "--local-u-min", "8"], timeout=7200)
-        self.state["paths"]["registry"] = out
-        self.state["paths"]["models"] = self.models
-        self.save()
-        return self.models
+        if rep.get("responses", {}).get("u_avg_mm", {}).get("local_u") is None:
+            tcmd[tcmd.index("12")] = "8"
+            self._run(tcmd, tag + "_model2", timeout=7200)
+        self.models = os.path.join(models, "models")
+        self.state["paths"][f"registry_r{round_no}"] = self.registry
+        self.state["paths"][f"models_r{round_no}"] = self.models
+        self._mark(tag); return self.models
 
     def optimize(self, round_no=1):
+        tag = f"optimize_r{round_no}"
+        if self._done(tag):
+            return self.state["paths"][f"pareto_r{round_no}"]
         self._set_stage("optimize", round=round_no)
         out = os.path.join(self.base, f"optimization_r{round_no}")
         self._run([PY, os.path.join(ROOT, "optimization", "nsga2.py"),
                    "--manifest", self.registry, "--models", self.models, "--out", out,
                    "--pop", "150", "--gen", "200", "--lcb-k", "1.5",
-                   "--bounds-profile", "expanded"], timeout=3600)
-        self.state["paths"][f"pareto_r{round_no}"] = os.path.join(out, "pareto_front.csv")
-        self.save()
-        return os.path.join(out, "pareto_front.csv")
+                   "--bounds-profile", "expanded"], tag, timeout=3600)
+        p = os.path.join(out, "pareto_front.csv")
+        self.state["paths"][f"pareto_r{round_no}"] = p
+        self._mark(tag); return p
 
     def validate(self, round_no=1):
+        tag = f"validate_r{round_no}"
+        if self._done(tag):
+            return self.state.get(f"validation_r{round_no}", {})
         self._set_stage("validate", round=round_no)
         val = os.path.join(self.base, f"validation_r{round_no}")
         pareto = self.state["paths"][f"pareto_r{round_no}"]
         self._run([PY, os.path.join(ROOT, "optimization", "validate_pareto.py"),
                    "--pareto", pareto, "--exclude-manifest", self.registry,
-                   "--out", os.path.join(val, "validation_points.csv")], timeout=600)
+                   "--out", os.path.join(val, "validation_points.csv")], tag + "_select", timeout=600)
         self._run([PY, os.path.join(ROOT, "aero", "infill_to_samples.py"),
-                   "--infill", os.path.join(val, "validation_points.csv")], timeout=600)
-        run = os.path.join(self.base, f"validation_run_r{round_no}")
-        if os.path.exists(run):
-            shutil.rmtree(run)
-        # MAPDL 长路径风险：放 out/wf_val_* 短目录
+                   "--infill", os.path.join(val, "validation_points.csv")], tag + "_csv", timeout=600)
         run = os.path.join(ROOT, "out", f"wf_val_{os.path.basename(self.base)}_r{round_no}")
-        if os.path.exists(run):
-            shutil.rmtree(run)
+        shutil.rmtree(run, ignore_errors=True)
         self._run([PY, os.path.join(ROOT, "aircraft.py"),
                    "--from-csv", os.path.join(val, "samples_infill.csv"),
-                   "--out", run, "--flat"], timeout=900)
+                   "--out", run, "--flat"], tag + "_model", timeout=900)
         self._run([PYFEA, os.path.join(ROOT, "fea", "run_frames_batch.py"),
                    "--manifest", os.path.join(run, "manifest.json"),
-                   "--smrtsize", "1", "--validation-stress"], timeout=1800)
+                   "--smrtsize", "1", "--validation-stress"], tag + "_fea",
+                  timeout=1800, allow_fail=True)
         self._run([PY, os.path.join(ROOT, "aero", "empirical_cd.py"),
-                   "--manifest", os.path.join(run, "manifest.json")], timeout=600)
+                   "--manifest", os.path.join(run, "manifest.json")], tag + "_cd", timeout=600)
         pred = list(csv.DictReader(open(os.path.join(val, "validation_points.csv"),
                                         encoding="utf-8-sig")))
         act = list(csv.DictReader(open(os.path.join(run, "fea_results.csv"),
@@ -241,32 +359,29 @@ class WorkflowEngine:
         for p, a in zip(pred, act):
             if str(a.get("ok", "")).lower() != "true":
                 continue
-            e_u = 100 * (float(p["u_avg_mm"]) - float(a["u_avg_mm"])) / float(a["u_avg_mm"])
-            e_m = 100 * (float(p["mass_total_g"]) - float(a["mass_total_g"])) / float(a["mass_total_g"])
+            eu = 100 * (float(p["u_avg_mm"]) - float(a["u_avg_mm"])) / float(a["u_avg_mm"])
+            em = 100 * (float(p["mass_total_g"]) - float(a["mass_total_g"])) / float(a["mass_total_g"])
             rows.append({"reason": p["reason"], "arm_t": float(p["arm_t"]),
                          "u_true": float(a["u_avg_mm"]), "u_pred": float(p["u_avg_mm"]),
-                         "u_err": round(e_u, 2), "mass_err": round(e_m, 2),
+                         "u_err": round(eu, 2), "mass_err": round(em, 2),
                          "sigma_max": a.get("sigma_max_mpa")})
         ok = bool(rows) and all(abs(r["u_err"]) <= self.u_accept * 100 for r in rows) \
             and all(abs(r["mass_err"]) <= 10.0 for r in rows)
         report = {"round": round_no, "points": rows, "ok": ok,
                   "u_accept_pct": self.u_accept * 100}
-        path = os.path.join(val, "validation_report.json")
-        os.makedirs(val, exist_ok=True)
-        json.dump(report, open(path, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
-        self.state["paths"][f"validation_r{round_no}"] = path
-        self.state["last_validation"] = report
-        self.save()
+        json.dump(report, open(os.path.join(val, "validation_report.json"), "w", encoding="utf-8"),
+                  ensure_ascii=False, indent=2)
+        self.state[f"validation_r{round_no}"] = report
         self.validation_batches.append(run)
-        return report
+        self._mark(tag); return report
 
     # ---------------------------------------------------------------- run
     def run(self):
-        self.sample(); self.model(); self.fea(); self.cd()
+        self.sample(); self.model(); self.fea(); self.cd(); self.ensure_coverage()
         last = None
         for r in range(1, self.max_rounds + 1):
             self.train(r); self.optimize(r); last = self.validate(r)
-            if last["ok"]:
+            if last.get("ok"):
                 self._set_stage("done", round=r)
                 return {"ok": True, "base": self.base, "rounds": r,
                         "validation": last, "state": self.state_path}
@@ -285,16 +400,15 @@ def main():
     ap.add_argument("--max-rounds", type=int, default=2)
     ap.add_argument("--out-root", default="out/chat")
     ap.add_argument("--base-dir", default="")
+    ap.add_argument("--resume", action="store_true")
     args = ap.parse_args()
     fixed = {}
     for kv in args.fixed.split(","):
-        k, v = kv.split("=")
-        fixed[k.strip()] = float(v)
+        k, v = kv.split("="); fixed[k.strip()] = float(v)
     eng = WorkflowEngine(fixed=fixed, n=args.n, seed=args.seed,
                          max_rounds=args.max_rounds, out_root=args.out_root,
-                         base_dir=args.base_dir)
-    r = eng.run()
-    print(json.dumps(r, ensure_ascii=False, indent=2))
+                         base_dir=args.base_dir or None, resume=args.resume)
+    print(json.dumps(eng.run(), ensure_ascii=False, indent=2))
 
 
 if __name__ == "__main__":

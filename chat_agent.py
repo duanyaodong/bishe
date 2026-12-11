@@ -112,12 +112,16 @@ TOOLS = [
         "parameters": {"type": "object", "properties": {}}}},
     {"type": "function", "function": {
         "name": "run_workflow",
-        "description": "端到端工作流：采样→建模→FEA→Cd→合并 registry→训练→"
-                       "NSGA-II→独立验证；内置 FEA 部分失败/CD 必跑/局部样本不足/"
-                       "验证失败回填重训。用户要完整跑一遍时用这个。",
+        "description": "后台提交端到端工作流（返回 job_id）：采样→建模→FEA→Cd→"
+                       "覆盖补点→合并 registry→训练→NSGA-II→独立验证；内置失败重试/回填。",
         "parameters": {"type": "object", "properties": {
             "fixed": {"type": "object", "description": "固定参数，如 {L:300,D:60}"},
             "n": {"type": "integer", "description": "样本数，默认沿用当前"}}}}},
+    {"type": "function", "function": {
+        "name": "get_job",
+        "description": "查询后台工作流任务状态（run_workflow 返回的 job_id）。",
+        "parameters": {"type": "object", "properties": {
+            "job_id": {"type": "string"}}, "required": ["job_id"]}}},
 ]
 
 AGENT_GUIDE = """你是穿越机设计流程的**调度智能体**。你可以调用工具完成工作，不要凭空编造结果。
@@ -150,7 +154,7 @@ AGENT_GUIDE = """你是穿越机设计流程的**调度智能体**。你可以�
 6. 用户问"能输入什么/有哪些参数" → 调 get_parameter_spec。
 7. 用户问"上一批结果/采了多少" → 调 get_last_result；"模型建好了吗" → 调 get_last_model。
 8. 用户说“完整跑一遍/从采样到优化验证” → 调 run_workflow；只说“优化” → 调 run_optimization。
-9. run_workflow 内置异常恢复（FEA 部分失败、Cd 必跑、合并 registry、局部样本不足、验证回填），不要手工拆步骤。
+9. run_workflow 会返回 job_id；用 get_job 轮询，不要同步等。它内置 FEA 重试、Cd 必跑、覆盖补点、holdout 排除、验证回填。
 10. 工具返回的数字就是唯一事实，**不要修改或编造**；工具失败时如实说明原因
    （常见失败：定值自相矛盾、采样不可行、轴距不够导致桨叶相撞）。
 11. 产物路径（files / out_dir / csv）要**原样引用**，不要自己改写或截断目录。
@@ -543,19 +547,34 @@ class Agent:
         return "\n".join(lines)
 
     def run_workflow(self, fixed=None, n=None) -> Dict:
-        from workflow.engine import WorkflowEngine
+        """异步提交全流程，返回 job_id；用 get_job 轮询。"""
+        from workflow.jobs import start
         fx = dict(self.state.get("fixed") or {})
         for k, v in (fixed or {}).items():
             if k in BOUND and isinstance(v, (int, float)):
                 fx[k] = float(v)
         nn = int(n or self.n)
-        self._wf = WorkflowEngine(fixed=fx, n=nn, seed=1,
-                                  out_root=os.path.join(self.out_root, ".."),
-                                  max_rounds=2)
-        r = self._wf.run()
-        return r
+        base = os.path.join(self.out_root, "..", "workflow",
+                            time.strftime("%Y%m%d-%H%M%S"))
+        fixed_s = ",".join(f"{k}={v}" for k, v in fx.items())
+        cmd = [os.path.join(ROOT, ".venv", "Scripts", "python.exe"),
+               os.path.join(ROOT, "workflow", "engine.py"),
+               "--fixed", fixed_s or "L=300,D=60", "--n", str(nn),
+               "--out-root", os.path.join(self.out_root, ".."),
+               "--base-dir", base, "--max-rounds", "2"]
+        jid = start(cmd, name="workflow")
+        return {"ok": True, "job_id": jid, "status": "running",
+                "base": base, "n": nn,
+                "message": "工作流已提交后台；用 get_job 轮询状态。"}
+
+    def get_job(self, job_id: str) -> Dict:
+        from workflow.jobs import status
+        return status(job_id)
 
     def fmt_workflow(self, r: Dict) -> str:
+        if r.get("job_id"):
+            return (f"🚀 工作流已提交后台：{r['job_id']}\n"
+                    f"   输出：{r.get('base')}\n   用 get_job 查询状态。")
         if not r.get("ok"):
             return (f"❌ 端到端工作流未通过：{r.get('base')}\n"
                     f"   最后一轮验证：{json.dumps(r.get('validation', {}), ensure_ascii=False)[:600]}")
@@ -636,6 +655,8 @@ class Agent:
             if name == "run_workflow":
                 r = self.run_workflow(args.get("fixed"), args.get("n"))
                 return {**r, "message": self.fmt_workflow(r)}
+            if name == "get_job":
+                return self.get_job(args.get("job_id", ""))
             if name in ("check_parameters", "run_sampling"):
                 merged = self._combined(args.get("fixed"), args.get("ranges"))
                 if name == "check_parameters":

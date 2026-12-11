@@ -55,3 +55,18 @@ out/workflow/<timestamp>/
 - 回填循环最多 2 轮，避免无限跑；
 - Cd 仍是经验公式 provisional；
 - 全量 240 的 FEA 约 15 分钟、训练约 10–30 分钟，引擎是长任务，建议后台运行。
+
+## 6. 本轮新增（按文档）
+
+- 独立 holdout：`sampling/make_holdout.py`，45 点，训练 `--exclude-csv`；
+- 采样覆盖：`sampling/supplement.py`，`arm_t 4.5–6` 不足 20 自动补点；
+- FEA 失败：重试（KREFINE）+ 失败率 >5% 阻断优化；
+- registry：8 维设计哈希去重 + `--mesh-version` + 来源批次；
+- 异步：`workflow/jobs.py`，`run_workflow` 返回 job_id，`get_job` 轮询；
+- 续跑：`workflow/engine.py --resume`；FEA `--resume` 跳过已完成 case；
+- 阶段日志/返回码：`workflow/engine.py::_run`，每阶段独立日志，失败立即抛错。
+
+## 7. 初始 holdout 结果
+
+见 `docs/holdout.md`：44 点总体 MedAPE 7.5%，但 max 293.8%，9/44 >15%。  
+说明「4 点验证通过」不等于「独立测试集通过」，这是当前最大科学风险。
