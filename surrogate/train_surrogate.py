@@ -222,18 +222,22 @@ def train_one(name, rows, fixed, args):
     local_info = None
     if name == "u_avg_mm" and "arm_t" in feats:
         arm = X[:, feats.index("arm_t")]
-        lo = float(getattr(args, "local_u_low", 4.5))
-        hi = float(getattr(args, "local_u_high", 6.0))
-        mask = (arm >= lo) & (arm < hi)
-        if mask.sum() >= int(getattr(args, "local_u_min", 20)):
+        bands = json.loads(getattr(args, "local_u_bands", "[[3,4],[4.5,6],[6,10],[10,17],[17,18]]"))
+        info = []
+        for lo, hi in bands:
+            mask = (arm >= float(lo)) & (arm < float(hi))
+            if mask.sum() < int(getattr(args, "local_u_min", 20)):
+                continue
             local = Kriging(nugget=float(getattr(args, "local_u_nugget", 1e-3)),
                             n_restart=args.n_restart, seed=args.seed,
                             log_y=use_log, trend="linear")
             local.fit(X[mask], y[mask], bounds=bounds)
             local.features = feats
-            local.save(os.path.join(args.out, "models", "u_avg_mm_local.npz"))
-            local_info = {"lo": lo, "hi": hi, "n": int(mask.sum()),
-                          "nugget": float(getattr(args, "local_u_nugget", 1e-3))}
+            fn = f"u_avg_mm_local_{lo:g}_{hi:g}.npz"
+            local.save(os.path.join(args.out, "models", fn))
+            info.append({"lo": float(lo), "hi": float(hi), "n": int(mask.sum()),
+                         "file": fn, "nugget": float(getattr(args, "local_u_nugget", 1e-3))})
+        local_info = info or None
     diag = _diagnostics(y, final.predict(X), args.out, name)
 
     accept = getattr(args, "accept_metric", "medape")
@@ -298,8 +302,7 @@ def main():
     ap.add_argument("--log-y", default="auto", choices=["auto", "all", "none"],
                     help="正响应 log 变换；auto=全正时启用")
     ap.add_argument("--local-u-min", type=int, default=20)
-    ap.add_argument("--local-u-low", type=float, default=4.5)
-    ap.add_argument("--local-u-high", type=float, default=6.0)
+    ap.add_argument("--local-u-bands", default="[[3,4],[4.5,6],[6,10],[10,17],[17,18]]")
     ap.add_argument("--local-u-nugget", type=float, default=1e-3)
     ap.add_argument("--synthetic", action="store_true")
     args = ap.parse_args()

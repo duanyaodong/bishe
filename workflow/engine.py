@@ -22,7 +22,7 @@ for p in (ROOT, os.path.join(ROOT, "sampling"), os.path.join(ROOT, "rag")):
 
 PY = os.path.join(ROOT, ".venv", "Scripts", "python.exe")
 PYFEA = os.path.join(ROOT, ".venv_fea", "Scripts", "python.exe")
-HOLDOUT = os.path.join(ROOT, "data", "holdout", "test_designs.csv")
+HOLDOUT = os.path.join(ROOT, "data", "holdout_dev", "test_designs.csv")
 COVER_BAND = (4.5, 6.0)
 COVER_MIN = 20
 

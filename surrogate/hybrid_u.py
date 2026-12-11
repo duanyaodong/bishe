@@ -6,10 +6,10 @@ from kriging import Kriging
 
 
 class HybridU:
-    def __init__(self, global_model, local_model, lo=4.5, hi=6.0):
+    def __init__(self, global_model, local_models):
+        # local_models: [(lo, hi, model), ...]
         self.global_model = global_model
-        self.local_model = local_model
-        self.lo, self.hi = float(lo), float(hi)
+        self.local_models = list(local_models)
         self.features = list(global_model.features)
         self.y_std = getattr(global_model, "y_std", 1.0)
         self._idx = self.features.index("arm_t")
@@ -19,12 +19,12 @@ class HybridU:
         if X.ndim == 1:
             X = X[None, :]
         arm = X[:, self._idx]
-        use_local = (arm >= self.lo) & (arm < self.hi)
         n = len(X)
         mean = np.empty(n)
         std = np.empty(n) if return_std else None
-        for mask, model in ((use_local, self.local_model),
-                            (~use_local, self.global_model)):
+        covered = np.zeros(n, dtype=bool)
+        for lo, hi, model in self.local_models:
+            mask = (arm >= lo) & (arm < hi) & (~covered)
             if not mask.any():
                 continue
             if return_std:
@@ -32,15 +32,28 @@ class HybridU:
                 mean[mask], std[mask] = m, s
             else:
                 mean[mask] = model.predict(X[mask])
+            covered |= mask
+        rest = ~covered
+        if rest.any():
+            if return_std:
+                m, s = self.global_model.predict(X[rest], return_std=True)
+                mean[rest], std[rest] = m, s
+            else:
+                mean[rest] = self.global_model.predict(X[rest])
         return (mean, std) if return_std else mean
 
 
 def load_hybrid(models_dir, global_model=None):
-    """加载 u 的混合模型；没有局部模型时退回全局。"""
+    """加载 u 的多段局部模型；没有局部模型时退回全局。"""
+    import glob, re
     if global_model is None:
         global_model = Kriging.load(os.path.join(models_dir, "u_avg_mm.npz"))
-    p = os.path.join(models_dir, "u_avg_mm_local.npz")
-    if not os.path.exists(p):
-        return global_model
-    local = Kriging.load(p)
-    return HybridU(global_model, local)
+    locals_ = []
+    for p in glob.glob(os.path.join(models_dir, "u_avg_mm_local_*.npz")):
+        m = re.search(r"local_([0-9.]+)_([0-9.]+)\.npz$", p)
+        if m:
+            locals_.append((float(m.group(1)), float(m.group(2)), Kriging.load(p)))
+    old = os.path.join(models_dir, "u_avg_mm_local.npz")
+    if os.path.exists(old):
+        locals_.append((4.5, 6.0, Kriging.load(old)))
+    return HybridU(global_model, locals_) if locals_ else global_model
