@@ -431,28 +431,48 @@ class Agent:
                 best = (score, run, base)
         return (best[1], best[2]) if best else None
 
-    def _latest_fea_run(self):
+    def _latest_fea_run(self, min_cases: int = 20):
         root = os.path.join(self.out_root, "model_batch")
         best = None
         if not os.path.isdir(root):
             return None
         for base, _dirs, files in os.walk(root):
-            if "manifest.json" in files and "fea_results.csv" in files:
-                m = os.path.getmtime(os.path.join(base, "fea_results.csv"))
-                if best is None or m > best[0]:
-                    best = (m, base)
+            if "manifest.json" not in files or "fea_results.csv" not in files:
+                continue
+            p = os.path.join(base, "fea_results.csv")
+            try:
+                import csv as _csv
+                n = sum(1 for r in _csv.DictReader(open(p, encoding="utf-8-sig"))
+                        if str(r.get("ok", "")).lower() == "true")
+            except Exception:  # noqa: BLE001
+                continue
+            if n < min_cases:
+                continue
+            m = os.path.getmtime(p)
+            if best is None or m > best[0]:
+                best = (m, base)
         return best[1] if best else None
 
     def run_optimization(self) -> Dict:
         """自动准备模型并跑 NSGA-II；u 按 15% 工程误差、LCB k=1.5 保守处理。"""
         py = os.path.join(ROOT, ".venv", "Scripts", "python.exe")
         model = self._latest_model_run()
-        if model:
+        fea_run = self._latest_fea_run()
+        use_new_fea = False
+        if fea_run:
+            fea_m = os.path.getmtime(os.path.join(fea_run, "fea_results.csv"))
+            if model is None or fea_m > os.path.getmtime(model[1]):
+                use_new_fea = True
+        if use_new_fea:
+            run_dir = fea_run
+            models_dir = os.path.join(run_dir, "surrogate_agent", "models")
+        elif model:
             run_dir, models_dir = model
         else:
-            run_dir = self._latest_fea_run()
-            if not run_dir:
-                return {"ok": False, "error": "还没有建模/仿真批次"}
+            return {"ok": False, "error": "还没有建模/仿真批次"}
+
+        # 新 FEA 批次或模型缺失时，先训练代理
+        if use_new_fea or not os.path.exists(os.path.join(models_dir, "u_avg_mm.npz")):
             cd = os.path.join(run_dir, "cd_empirical.csv")
             if not os.path.exists(cd):
                 rc = subprocess.run([py, os.path.join(ROOT, "aero", "empirical_cd.py"),
