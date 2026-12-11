@@ -110,6 +110,14 @@ TOOLS = [
         "description": "进入多目标优化阶段：自动找最新代理模型（没有就先训练），"
                        "用 NSGA-II + LCB 求 Pareto 前沿，返回 knee/范围/产物。",
         "parameters": {"type": "object", "properties": {}}}},
+    {"type": "function", "function": {
+        "name": "run_workflow",
+        "description": "端到端工作流：采样→建模→FEA→Cd→合并 registry→训练→"
+                       "NSGA-II→独立验证；内置 FEA 部分失败/CD 必跑/局部样本不足/"
+                       "验证失败回填重训。用户要完整跑一遍时用这个。",
+        "parameters": {"type": "object", "properties": {
+            "fixed": {"type": "object", "description": "固定参数，如 {L:300,D:60}"},
+            "n": {"type": "integer", "description": "样本数，默认沿用当前"}}}}},
 ]
 
 AGENT_GUIDE = """你是穿越机设计流程的**调度智能体**。你可以调用工具完成工作，不要凭空编造结果。
@@ -141,12 +149,13 @@ AGENT_GUIDE = """你是穿越机设计流程的**调度智能体**。你可以�
 其它规则：
 6. 用户问"能输入什么/有哪些参数" → 调 get_parameter_spec。
 7. 用户问"上一批结果/采了多少" → 调 get_last_result；"模型建好了吗" → 调 get_last_model。
-8. 用户说优化 → 调 run_optimization，把返回的说明转述给他。
-9. 工具返回的数字就是唯一事实，**不要修改或编造**；工具失败时如实说明原因
+8. 用户说“完整跑一遍/从采样到优化验证” → 调 run_workflow；只说“优化” → 调 run_optimization。
+9. run_workflow 内置异常恢复（FEA 部分失败、Cd 必跑、合并 registry、局部样本不足、验证回填），不要手工拆步骤。
+10. 工具返回的数字就是唯一事实，**不要修改或编造**；工具失败时如实说明原因
    （常见失败：定值自相矛盾、采样不可行、轴距不够导致桨叶相撞）。
-10. 产物路径（files / out_dir / csv）要**原样引用**，不要自己改写或截断目录。
-11. 不要凭空补参数、不要让程序补默认值——没给的参数只能由采样在上下限内产生。
-12. 回答用中文，简短（3~6 行），必要时列要点。
+11. 产物路径（files / out_dir / csv）要**原样引用**，不要自己改写或截断目录。
+12. 不要凭空补参数、不要让程序补默认值——没给的参数只能由采样在上下限内产生。
+13. 回答用中文，简短（3~6 行），必要时列要点。
 """
 
 HELP = """可用参数（8 个，全部可选，给几个都行）：
@@ -533,6 +542,31 @@ class Agent:
         lines.append(f"   结果：{r['pareto']}")
         return "\n".join(lines)
 
+    def run_workflow(self, fixed=None, n=None) -> Dict:
+        from workflow.engine import WorkflowEngine
+        fx = dict(self.state.get("fixed") or {})
+        for k, v in (fixed or {}).items():
+            if k in BOUND and isinstance(v, (int, float)):
+                fx[k] = float(v)
+        nn = int(n or self.n)
+        self._wf = WorkflowEngine(fixed=fx, n=nn, seed=1,
+                                  out_root=os.path.join(self.out_root, ".."),
+                                  max_rounds=2)
+        r = self._wf.run()
+        return r
+
+    def fmt_workflow(self, r: Dict) -> str:
+        if not r.get("ok"):
+            return (f"❌ 端到端工作流未通过：{r.get('base')}\n"
+                    f"   最后一轮验证：{json.dumps(r.get('validation', {}), ensure_ascii=False)[:600]}")
+        v = r.get("validation", {})
+        pts = v.get("points", [])
+        lines = [f"✅ 端到端工作流完成，轮次 {r.get('rounds')}",
+                 f"   输出：{r.get('base')}"]
+        for p in pts:
+            lines.append(f"   {p['reason']}: u {p['u_err']:+.1f}% | mass {p['mass_err']:+.1f}%")
+        return "\n".join(lines)
+
     def optimize_stage(self) -> str:
         return self.fmt_optimization(self.run_optimization())
 
@@ -599,6 +633,9 @@ class Agent:
                                     float(args.get("k") or 1.5))
             if name == "run_optimization":
                 return self.run_optimization()
+            if name == "run_workflow":
+                r = self.run_workflow(args.get("fixed"), args.get("n"))
+                return {**r, "message": self.fmt_workflow(r)}
             if name in ("check_parameters", "run_sampling"):
                 merged = self._combined(args.get("fixed"), args.get("ranges"))
                 if name == "check_parameters":
@@ -655,7 +692,17 @@ class Agent:
         msgs.append({"role": "user", "content": text})
         trace: List[str] = []
         for _step in range(6):
-            msg, meta = lc.chat_tools(msgs, TOOLS, model=self.model)
+            last_err = None
+            msg = None
+            for _try in range(2):
+                try:
+                    msg, meta = lc.chat_tools(msgs, TOOLS, model=self.model, timeout=90)
+                    break
+                except Exception as exc:  # noqa: BLE001
+                    last_err = exc
+                    time.sleep(1)
+            if msg is None:
+                raise RuntimeError(f"LLM 调用失败：{last_err}")
             calls = msg.get("tool_calls") or []
             if not calls:
                 out = (msg.get("content") or "").strip() or "（模型没有返回内容）"
@@ -676,6 +723,26 @@ class Agent:
                 msgs.append({"role": "tool", "tool_call_id": tc.get("id"),
                              "content": json.dumps(res, ensure_ascii=False)[:4000]})
         return "（达到最大工具调用步数，先停在这里；可以再问一句继续）"
+
+    def _fallback_workflow(self, text: str):
+        """LLM 失败时的确定性兜底：解析 L/D/采 N，直接跑全流程。"""
+        import re
+        if not any(k in text for k in ("采", "建模", "优化", "全流程")):
+            return None
+        fixed = dict(self.state.get("fixed") or {})
+        for key, pat in (("L", r"L\s*=\s*(\d+(?:\.\d+)?)"),
+                         ("D", r"D\s*=\s*(\d+(?:\.\d+)?)")):
+            m = re.search(pat, text, re.I)
+            if m:
+                fixed[key] = float(m.group(1))
+        m = re.search(r"采\s*(\d+)", text)
+        n = int(m.group(1)) if m else self.n
+        if "L" not in fixed or "D" not in fixed:
+            return None
+        try:
+            return self.run_workflow(fixed=fixed, n=n)
+        except Exception:
+            return None
 
     def turn(self, text: str) -> str:
         text = text.strip()
@@ -704,6 +771,10 @@ class Agent:
         try:
             return self.turn_agent(text)
         except Exception as e:
+            # LLM 超时/解析失败：用确定性引擎兜底，不再卡住
+            fb = self._fallback_workflow(text)
+            if fb is not None:
+                return "⚠️ LLM 解析失败，已自动降级到确定性全流程。\n" + self.fmt_workflow(fb)
             msg = f"{type(e).__name__}: {str(e)[:220]}"
             hint = ""
             if "LLM_API_KEY" in msg or "需要" in msg:

@@ -225,7 +225,7 @@ def train_one(name, rows, fixed, args):
         lo = float(getattr(args, "local_u_low", 4.5))
         hi = float(getattr(args, "local_u_high", 6.0))
         mask = (arm >= lo) & (arm < hi)
-        if mask.sum() >= 20:
+        if mask.sum() >= int(getattr(args, "local_u_min", 20)):
             local = Kriging(nugget=float(getattr(args, "local_u_nugget", 1e-3)),
                             n_restart=args.n_restart, seed=args.seed,
                             log_y=use_log, trend="linear")
@@ -297,6 +297,7 @@ def main():
                     choices=["original", "expanded", "process"])
     ap.add_argument("--log-y", default="auto", choices=["auto", "all", "none"],
                     help="正响应 log 变换；auto=全正时启用")
+    ap.add_argument("--local-u-min", type=int, default=20)
     ap.add_argument("--local-u-low", type=float, default=4.5)
     ap.add_argument("--local-u-high", type=float, default=6.0)
     ap.add_argument("--local-u-nugget", type=float, default=1e-3)
