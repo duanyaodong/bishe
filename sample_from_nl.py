@@ -767,7 +767,8 @@ def _active_pick(existing, pool, k, fixed=None):
 def run(text: str = "", raw_json: Optional[Dict] = None, n: Optional[int] = None,
         model: Optional[str] = None, seed: int = 1, out_dir: str = "",
         quiet: bool = False,
-        check_only: bool = False, pipeline: str = "slice") -> Dict:
+        check_only: bool = False, pipeline: str = "slice",
+        active_frac: float = 0.0) -> Dict:
     import llm_client as lc
 
     # ① 解析（只有两条路：现成 JSON，或云端 LLM 解析；没有离线兜底）
@@ -859,7 +860,7 @@ def run(text: str = "", raw_json: Optional[Dict] = None, n: Optional[int] = None
     if pipeline == "c":
         base_n = max(1, int(round(0.45 * n_want)))
         prior_n = max(0, int(round(0.35 * n_want)))
-        active_n = max(0, n_want - base_n - prior_n)
+        active_n = max(0, int(round(active_frac * n_want))) if active_frac > 0 else max(0, n_want - base_n - prior_n)
         base_rows = sample_global_olhs(fixed, ranges, base_n, seed=seed + 1000)
         try:
             spec, swarns = llm_spec(min(prior_n, 2000), model, fixed, ranges)
@@ -870,16 +871,19 @@ def run(text: str = "", raw_json: Optional[Dict] = None, n: Optional[int] = None
             return {"ok": False, "reason": "SPEC_FAILED", "fixed": fixed,
                     "ranges": ranges,
                     "message": f"方案 C 的 LLM 先验层失败：{type(e).__name__}: {e}"}
-        pool = sample_global_olhs(fixed, ranges, max(active_n * 20, active_n + 20),
-                                  seed=seed + 5000)
-        active_rows = _active_pick(base_rows + prior_rows, pool, active_n, fixed)
+        if active_frac > 0:
+            active_rows = []          # 主动层留给训练后的 active_learn
+        else:
+            pool = sample_global_olhs(fixed, ranges, max(active_n * 20, active_n + 20),
+                                      seed=seed + 5000)
+            active_rows = _active_pick(base_rows + prior_rows, pool, active_n, fixed)
         rows, seen = [], set()
         for r in base_rows + prior_rows + active_rows:
             key = tuple(round(float(r[k]), 6) for k in NAMES)
             if key in seen:
                 continue
             seen.add(key); rows.append(r)
-        if len(rows) < n_want:
+        if active_frac <= 0 and len(rows) < n_want:
             extra = sample_global_olhs(fixed, ranges, n_want - len(rows) + 20,
                                        seed=seed + 7000)
             for r in extra:
@@ -896,8 +900,11 @@ def run(text: str = "", raw_json: Optional[Dict] = None, n: Optional[int] = None
                   "fixed": fixed, "ranges": ranges, "pipeline": "c",
                   "warnings": list(swarns or []),
                   "samples": {"requested": n_want, "delivered": len(rows),
+                              "active_pending": active_n if active_frac > 0 else 0,
                               "zones": zc, "csv": os.path.join(out_dir, "samples.csv")},
-                  "message": f"方案 C：{base_n} OLHS + {len(prior_rows)} LLM + {len(active_rows)} 主动",
+                  "message": f"方案 C：{base_n} OLHS + {len(prior_rows)} LLM"
+                             + (f"；主动 {active_n} 待训练后选" if active_frac > 0
+                                else f" + {len(active_rows)} 主动"),
                   "_rows": rows}
         _dump(result, out_dir, quiet)
         return result

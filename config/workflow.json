@@ -10,5 +10,6 @@
     "Cd"
   ],
   "note": "u 代理误差按 15% 工程可接受；优化用 LCB k=1.5 保守；Cd 仍为经验公式 provisional",
-  "sampling_scheme": "legacy"
+  "sampling_scheme": "legacy",
+  "active_frac": 0.2
 }

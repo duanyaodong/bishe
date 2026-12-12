@@ -32,13 +32,16 @@ class WorkflowEngine:
                  max_rounds=2, base_dir=None, resume=False, sampling_scheme="legacy"):
         self.fixed = fixed or {}
         self.n = int(n); self.seed = int(seed); self.max_rounds = int(max_rounds)
-        self.sampling_scheme = sampling_scheme
         cfg = {}
         _cfg = os.path.join(ROOT, "config", "workflow.json")
         if os.path.exists(_cfg):
             cfg = json.load(open(_cfg, encoding="utf-8"))
+        self.sampling_scheme = sampling_scheme if sampling_scheme != "legacy" else cfg.get("sampling_scheme", "legacy")
+        self.active_frac = float(cfg.get("active_frac", 0.2)) if self.sampling_scheme == "c" else 0.0
+        self.use_prev = bool(cfg.get("use_previous_registry", True))
+        if self.sampling_scheme == "c":
+            self.prev_registry = None   # 方案 C 走干净实验，避免旧数据影响主动学习
         self.u_accept = float(cfg.get("u_error_accept", 0.15))
-        self.sampling_scheme = cfg.get("sampling_scheme", sampling_scheme)
         stamp = time.strftime("%Y%m%d-%H%M%S")
         self.base = os.path.abspath(base_dir or os.path.join(ROOT, out_root, "workflow", stamp))
         os.makedirs(os.path.join(self.base, "logs"), exist_ok=True)
@@ -57,12 +60,14 @@ class WorkflowEngine:
         self.models = None
         self.validation_batches = list(self.state.get("validation_batches", []))
         self.supplement_batches = list(self.state.get("supplement_batches", []))
+        self.active_batches = list(self.state.get("active_batches", []))
         self.save()
 
     # ---------------------------------------------------------------- utils
     def save(self):
         self.state["validation_batches"] = self.validation_batches
         self.state["supplement_batches"] = self.supplement_batches
+        self.state["active_batches"] = self.active_batches
         json.dump(self.state, open(self.state_path, "w", encoding="utf-8"),
                   ensure_ascii=False, indent=2)
 
@@ -138,12 +143,14 @@ class WorkflowEngine:
         r = S.run(raw_json={"fixed": self.fixed, "ranges": {}, "n_samples": self.n},
                   n=self.n, seed=self.seed, quiet=True,
                   out_dir=os.path.join(self.base, "sample"),
-                  pipeline=("c" if self.sampling_scheme == "c" else "slice"))
+                  pipeline=("c" if self.sampling_scheme == "c" else "slice"),
+                  active_frac=(self.active_frac if self.sampling_scheme == "c" else 0.0))
         if not r.get("ok"):
             raise RuntimeError(f"采样失败：{r.get('reason')}")
         self.sample_csv = os.path.join(self.base, "sample", "samples.csv")
         self.state["paths"]["samples"] = self.sample_csv
         self.state["zones"] = r.get("samples", {}).get("zones")
+        self.state["active_pending"] = int(r.get("samples", {}).get("active_pending") or 0)
         self._mark("sample"); return self.sample_csv
 
     def model(self):
@@ -261,6 +268,24 @@ class WorkflowEngine:
                    "--manifest", os.path.join(rd, "manifest.json")], f"cd_{tag}", timeout=600)
         return rd
 
+    def build_active(self):
+        pending = int(self.state.get("active_pending") or 0)
+        if pending <= 0:
+            return None
+        self._set_stage("active")
+        csv_path = os.path.join(self.base, "active_points.csv")
+        self._run([PY, os.path.join(ROOT, "sampling", "active_learn.py"),
+                   "--manifest", self.registry, "--models", self.models,
+                   "--n", str(pending), "--out", csv_path,
+                   "--L", str(self.fixed.get("L", 300)),
+                   "--D", str(self.fixed.get("D", 60)),
+                   "--seed", str(self.seed)], "active_learn", timeout=600)
+        rd = self._build_batch(csv_path, "active")
+        self.active_batches.append(rd)
+        self.state["active_points"] = csv_path
+        self.save()
+        return rd
+
     def ensure_coverage(self):
         have = self._arm_count(*COVER_BAND)
         if have >= COVER_MIN:
@@ -289,7 +314,7 @@ class WorkflowEngine:
             self.models = self.state["paths"][f"models_r{round_no}"]
             return self.models
         self._set_stage("train", round=round_no)
-        batches = [self.run_dir] + self.validation_batches + self.supplement_batches
+        batches = [self.run_dir] + self.validation_batches + self.supplement_batches + self.active_batches
         if self.prev_registry and os.path.abspath(self.prev_registry) not in [os.path.abspath(b) for b in batches]:
             batches = [self.prev_registry] + batches
         out = os.path.join(self.base, f"registry_r{round_no}")
@@ -381,6 +406,20 @@ class WorkflowEngine:
     # ---------------------------------------------------------------- run
     def run(self):
         self.sample(); self.model(); self.fea(); self.cd(); self.ensure_coverage()
+        if self.sampling_scheme == "c" and int(self.state.get("active_pending") or 0) > 0:
+            # 两阶段主动学习：先训练初始 80%，选 20%，再合并重训
+            self.train(1)
+            self.build_active()
+            self.train(2)
+            self.optimize(2)
+            last = self.validate(2)
+            if last.get("ok"):
+                self._set_stage("done", round=2)
+                return {"ok": True, "base": self.base, "rounds": 2,
+                        "validation": last, "state": self.state_path}
+            self._set_stage("failed", round=2)
+            return {"ok": False, "base": self.base, "rounds": 2,
+                    "validation": last, "state": self.state_path}
         last = None
         for r in range(1, self.max_rounds + 1):
             self.train(r); self.optimize(r); last = self.validate(r)
