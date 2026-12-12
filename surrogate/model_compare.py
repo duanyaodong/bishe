@@ -25,6 +25,11 @@ def feats_for(row, kind):
         names = RAW
     elif kind == "B":
         names = BASE
+    elif kind == "F":
+        names = ["wheelbase", "arm_t", "arm_w", "compliance"]
+    elif kind == "G":
+        names = ["wheelbase", "arm_t", "arm_w", "compliance",
+                 "t_over_W", "w_over_t", "root_over_t", "pad_over_t"]
     else:
         names = BASE + ["t_over_W", "w_over_t", "W_over_D", "a_over_c",
                         "root_over_t", "pad_over_t"]
@@ -76,7 +81,7 @@ def main():
         for te in np.array_split(idx, 5):
             folds.append((np.setdiff1d(np.arange(len(y)), te), te))
     results = []
-    for fk in ("A", "B", "C"):
+    for fk in ("A", "B", "C", "F", "G"):
         X, names = np.array([feats_for(r, fk)[0] for r in data], float), feats_for(data[0], fk)[1]
         for model in ("gp", "resid", "ens", "gbm", "et"):
             pred = np.empty(len(y))
