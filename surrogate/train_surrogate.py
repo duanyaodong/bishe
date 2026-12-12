@@ -56,6 +56,7 @@ def load_rows(manifest, fea_csv, cd_csv, fixed, empirical=False):
     man = json.load(open(manifest, encoding="utf-8-sig"))
     run_dir = man.get("run_dir") or os.path.dirname(os.path.abspath(manifest))
     designs = {c["case"]: c["design"] for c in man.get("cases", []) if c.get("ok")}
+    geoms = {c["case"]: (c.get("geometry") or {}) for c in man.get("cases", []) if c.get("ok")}
 
     fea = {}
     for r in csv.DictReader(open(fea_csv, encoding="utf-8-sig")):
@@ -80,6 +81,8 @@ def load_rows(manifest, fea_csv, cd_csv, fixed, empirical=False):
         if case not in fea:
             continue
         rec = {k: float(dg[k]) for k in ALL8 if k in dg}
+        rec.update({k: float(v) for k, v in geoms.get(case, {}).items()
+                    if isinstance(v, (int, float))})
         rec["case"] = case
         rec["u_avg_mm"] = float(fea[case].get("u_avg_mm") or fea[case]["u_max_mm"])
         rec["compliance"] = (rec["wheelbase"] ** 3 /

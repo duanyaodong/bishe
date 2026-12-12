@@ -25,6 +25,7 @@ def load_one(run_dir, prefix):
             continue
         cases.append({"case": f"{prefix}_{c['case']}", "ok": True,
                       "design": dict(c["design"]),
+                      "geometry": dict(c.get("geometry") or {}),
                       "source": os.path.abspath(run_dir)})
     fea_path = os.path.join(run_dir, "fea_results.csv")
     rows = list(csv.DictReader(open(fea_path, encoding="utf-8-sig")))

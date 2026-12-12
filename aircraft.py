@@ -44,6 +44,7 @@ import cadquery as cq
 import doe
 import frame_p as fp
 import myring_body_p as mb
+from surrogate.frame_geometry import frame_geometry_features
 
 RHO = 1.24e-6       # kg/mm^3（PLA），仅用于报质量
 PROP_D = 127.0      # 5 寸桨直径 = 5 x 25.4 = 127 mm（桨盘中心与电机座轴线重合）
@@ -562,6 +563,12 @@ def build_from_csv(args) -> int:
             frame = fp.build_frame(fpk)
             qc_b = qc_check(body, "body")
             qc_f = qc_check(frame, "frame")
+            geom = {}
+            if qc_f.get("ok"):
+                try:
+                    geom = frame_geometry_features(frame, fpk)
+                except Exception as exc:  # noqa: BLE001
+                    geom = {"geometry_error": str(exc)[:120]}
 
             os.makedirs(case_dir, exist_ok=True)
             files = {
@@ -594,6 +601,7 @@ def build_from_csv(args) -> int:
                 },
                 "volume_mm3": {"body": round(vb, 1), "frame": round(vf, 1),
                                "total": round(vb + vf, 1)},
+                "geometry": geom,
                 "mass_est_g": round((vb + vf) * RHO * 1000 + 4 * fp.MOTOR_MASS_G, 1),
                 "bbox_mm": _union_bbox(body, frame),
             }
@@ -602,6 +610,10 @@ def build_from_csv(args) -> int:
             with open(os.path.join(case_dir, "params.json"), "w",
                       encoding="utf-8") as fh:
                 json.dump(info, fh, ensure_ascii=False, indent=2)
+            if geom:
+                with open(os.path.join(case_dir, "geometry_features.json"), "w",
+                          encoding="utf-8") as fh:
+                    json.dump(geom, fh, ensure_ascii=False, indent=2)
             if rejected:
                 n_rej += 1
             else:

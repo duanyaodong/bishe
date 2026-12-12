@@ -11,6 +11,8 @@ from features import add_features
 
 RAW = ["wheelbase", "arm_t", "arm_w", "a_ratio", "c_ratio", "n"]
 BASE = RAW + ["compliance"]
+CAD = ["L_eff_t", "r_blend_t", "pad_d_t", "root_vol_norm",
+       "root_area_norm", "pad_vol_norm", "compliance_beam", "stress_index"]
 
 
 def feats_for(row, kind):
@@ -25,6 +27,10 @@ def feats_for(row, kind):
         names = RAW
     elif kind == "B":
         names = BASE
+    elif kind == "H":
+        names = BASE + CAD
+    elif kind == "I":
+        names = BASE + ["volume_mm3", "area_mm2", "L_eff_t", "compliance_beam"]
     elif kind == "F":
         names = ["wheelbase", "arm_t", "arm_w", "compliance"]
     elif kind == "G":
@@ -65,11 +71,19 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--manifest", default="out/c_workflow/registry/manifest.json")
     ap.add_argument("--out", default="out/model_compare.json")
+    ap.add_argument("--geometry", default="")
     args = ap.parse_args()
     rows, _ = load_rows(args.manifest,
                         os.path.join(os.path.dirname(args.manifest), "fea_results.csv"),
                         os.path.join(os.path.dirname(args.manifest), "cd_empirical.csv"),
                         ["L", "D"], empirical=False)
+    if args.geometry and os.path.exists(args.geometry):
+        g = {r["case"]: r for r in csv.DictReader(open(args.geometry, encoding="utf-8-sig"))}
+        for r in rows:
+            base = r["case"].split("_", 1)[-1]
+            src = g.get(base) or g.get(r["case"]) or {}
+            r.update({k: float(v) for k, v in src.items()
+                      if k != "case" and v not in ("", None)})
     data = [r for r in rows if r.get("u_avg_mm") is not None]
     y = np.array([r["u_avg_mm"] for r in data], float)
     arm = np.array([r["arm_t"] for r in data], float)
@@ -81,9 +95,9 @@ def main():
         for te in np.array_split(idx, 5):
             folds.append((np.setdiff1d(np.arange(len(y)), te), te))
     results = []
-    for fk in ("A", "B", "C", "F", "G"):
+    for fk in ("A", "B", "C", "H", "I"):
         X, names = np.array([feats_for(r, fk)[0] for r in data], float), feats_for(data[0], fk)[1]
-        for model in ("gp", "resid", "ens", "gbm", "et"):
+        for model in (("gp", "resid", "ens") if fk in ("H", "I") else ("gp", "resid", "ens", "gbm", "et")):
             pred = np.empty(len(y))
             for tr, te in folds:
                 pred[te] = fit_predict(names, model, X[tr], y[tr], X[te], comp[tr], comp[te])
