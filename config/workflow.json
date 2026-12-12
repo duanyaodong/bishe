@@ -1,5 +1,5 @@
 {
-  "bounds_profile": "expanded",
+  "bounds_profile": "certified",
   "samples_per_free": 40,
   "fea_smrtsize": 1,
   "u_error_accept": 0.15,

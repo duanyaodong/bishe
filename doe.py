@@ -147,17 +147,28 @@ BOUNDS_PROCESS: List[Tuple[str, float, float]] = [
     ("arm_t",        4.0,  18.0),   # 工艺下限：PLA 3 mm 偏薄
     ("arm_w",       16.0,  27.0),   # 工艺下限：电机座安装余量
 ]
+BOUNDS_CERTIFIED: List[Tuple[str, float, float]] = [
+    ("L",         200.0, 350.0),
+    ("D",          40.0, 100.0),
+    ("wheelbase", 190.0, 320.0),
+    ("a_ratio",     0.10, 0.35),
+    ("c_ratio",     0.10, 0.35),
+    ("n",           1.30, 3.50),
+    ("arm_t",        4.0,  18.0),   # 方案 A：只把臂厚下界改为 4
+    ("arm_w",       15.0,  27.0),
+]
 PROFILES = {
     "original": {b[0]: (b[1], b[2]) for b in BOUNDS_ORIGINAL},
     "expanded": {b[0]: (b[1], b[2]) for b in BOUNDS_EXPANDED},
     "process": {b[0]: (b[1], b[2]) for b in BOUNDS_PROCESS},
+    "certified": {b[0]: (b[1], b[2]) for b in BOUNDS_CERTIFIED},
 }
-# 主流程默认 expanded（2026-12-07）；original/process 仅作显式对照
-BOUNDS = BOUNDS_EXPANDED
+# 方案 A：默认 certified（arm_t ≥ 4）；expanded 仅用于历史数据对照
+BOUNDS = BOUNDS_CERTIFIED
 NAMES = [b[0] for b in BOUNDS]
 BOUND = {b[0]: (b[1], b[2]) for b in BOUNDS}
 K = len(BOUNDS)
-ACTIVE_BOUND = PROFILES["expanded"]
+ACTIVE_BOUND = PROFILES["certified"]
 
 
 def set_profile(name: str) -> None:

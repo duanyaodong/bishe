@@ -146,8 +146,8 @@ def main():
     ap.add_argument("--gen", type=int, default=200)
     ap.add_argument("--lcb-k", type=float, default=1.0,
                     help="LCB 系数：目标 = mean - k·std（0=纯均值）")
-    ap.add_argument("--bounds-profile", default="expanded",
-                    choices=["original", "expanded", "process"])
+    ap.add_argument("--bounds-profile", default="certified",
+                    choices=["original", "expanded", "process", "certified"])
     ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args()
     objectives = [s.strip() for s in args.objectives.split(",") if s.strip()]

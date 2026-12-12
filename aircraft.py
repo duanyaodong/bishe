@@ -719,8 +719,8 @@ def main(argv=None) -> int:
                     help="只生成 N 个 8 维最优拉丁超立方样本（写 CSV，不建模）")
     ap.add_argument("--batch", type=int, default=0, help="批量 LHS 采样并直接建模")
     ap.add_argument("--seed", type=int, default=0, help="批量采样随机种子")
-    ap.add_argument("--bounds-profile", default="expanded",
-                    choices=["original", "expanded", "process"],
+    ap.add_argument("--bounds-profile", default="certified",
+                    choices=["original", "expanded", "process", "certified"],
                     help="建模校验使用的边界 profile")
     args = ap.parse_args(argv)
     doe.set_profile(args.bounds_profile)

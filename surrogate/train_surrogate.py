@@ -300,8 +300,10 @@ def main():
                     help="mass 用 4 维：wheelbase、arm_t、arm_w、n")
     ap.add_argument("--accept-metric", default="medape",
                     choices=["mape", "medape"])
-    ap.add_argument("--bounds-profile", default="expanded",
-                    choices=["original", "expanded", "process"])
+    ap.add_argument("--bounds-profile", default="certified",
+                    choices=["original", "expanded", "process", "certified"])
+    ap.add_argument("--min-arm-t", type=float, default=4.0,
+                    help="方案A：训练时过滤 arm_t 小于该值的旧样本；0=不过滤")
     ap.add_argument("--log-y", default="auto", choices=["auto", "all", "none"],
                     help="正响应 log 变换；auto=全正时启用")
     ap.add_argument("--local-u-min", type=int, default=20)
@@ -328,6 +330,10 @@ def main():
 
     rows, _ = load_rows(args.manifest, args.fea, args.cd_file, fixed,
                         empirical=args.empirical)
+    if args.min_arm_t and args.min_arm_t > 0:
+        n0 = len(rows)
+        rows = [r for r in rows if float(r.get("arm_t", 0)) >= args.min_arm_t]
+        print(f"[方案A] arm_t >= {args.min_arm_t:g}：{len(rows)}/{n0} 例")
     print(f"数据: {len(rows)} 例；固定参数 {fixed}；输出 {args.out}")
     if args.empirical:
         print("注意：Cd 使用经验公式（provisional），仅用于代理/优化链路调试；"

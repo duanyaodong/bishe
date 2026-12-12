@@ -34,8 +34,8 @@ def main():
     ap.add_argument("--candidates", type=int, default=20000)
     ap.add_argument("--out", default="")
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--bounds-profile", default="expanded",
-                    choices=["original", "expanded", "process"])
+    ap.add_argument("--bounds-profile", default="certified",
+                    choices=["original", "expanded", "process", "certified"])
     args = ap.parse_args()
 
     man = json.load(open(args.manifest, encoding="utf-8-sig"))

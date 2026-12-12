@@ -32,8 +32,8 @@ def main():
     ap.add_argument("--response", default="u_avg_mm")
     ap.add_argument("--n", type=int, default=30)
     ap.add_argument("--pad", type=float, default=0.10, help="区域边界外扩比例")
-    ap.add_argument("--bounds-profile", default="expanded",
-                    choices=["original", "expanded", "process"])
+    ap.add_argument("--bounds-profile", default="certified",
+                    choices=["original", "expanded", "process", "certified"])
     ap.add_argument("--L", type=float, default=300.0)
     ap.add_argument("--D", type=float, default=60.0)
     ap.add_argument("--out", default="")
