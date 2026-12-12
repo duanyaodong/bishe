@@ -22,7 +22,7 @@ for p in (ROOT, os.path.join(ROOT, "sampling"), os.path.join(ROOT, "rag")):
 
 PY = os.path.join(ROOT, ".venv", "Scripts", "python.exe")
 PYFEA = os.path.join(ROOT, ".venv_fea", "Scripts", "python.exe")
-HOLDOUT = os.path.join(ROOT, "data", "holdout_dev", "test_designs.csv")
+HOLDOUT = os.path.join(ROOT, "data", "holdout_final2", "test_designs.csv")
 COVER_BAND = (4.5, 6.0)
 COVER_MIN = 20
 
@@ -52,7 +52,10 @@ class WorkflowEngine:
             self.state = {"base": self.base, "fixed": self.fixed, "n": self.n,
                           "stage": "init", "round": 0, "paths": {},
                           "completed": [], "errors": []}
-        self.prev_registry = self.state.get("prev_registry") or self._find_previous_registry()
+        if self.sampling_scheme == "c":
+            self.prev_registry = None
+        else:
+            self.prev_registry = self.state.get("prev_registry") or self._find_previous_registry()
         self.state["prev_registry"] = self.prev_registry
         self.run_dir = self.state.get("paths", {}).get("run")
         self.sample_csv = self.state.get("paths", {}).get("samples")
