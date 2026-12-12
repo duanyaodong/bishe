@@ -1,0 +1,38 @@
+{
+  "n": 45,
+  "seed": 20261212,
+  "bands": [
+    [
+      3.0,
+      4.0
+    ],
+    [
+      4.0,
+      4.5
+    ],
+    [
+      4.5,
+      5.5
+    ],
+    [
+      5.5,
+      6.5
+    ],
+    [
+      6.5,
+      10.0
+    ],
+    [
+      10.0,
+      18.0
+    ]
+  ],
+  "bounds_profile": "expanded",
+  "smrtsize": 1,
+  "designs_sha256": "69d9ddcbb876f44d365775bd2c4cc4765669ac969dab3e3b14aa259a22d9f977",
+  "file": "data/holdout_final\\test_designs.csv",
+  "test_designs_sha256": "69d9ddcbb876f44d365775bd2c4cc4765669ac969dab3e3b14aa259a22d9f977",
+  "test_fea_sha256": "eaa38a278f3bb8e859fdc2d810fbe9f03a921c6e841b1e1bdc8fd713efef4f9e",
+  "n_fea_ok": 45,
+  "n_fea": 45
+}

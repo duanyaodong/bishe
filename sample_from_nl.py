@@ -897,7 +897,8 @@ def run(text: str = "", raw_json: Optional[Dict] = None, n: Optional[int] = None
                   "warnings": list(swarns or []),
                   "samples": {"requested": n_want, "delivered": len(rows),
                               "zones": zc, "csv": os.path.join(out_dir, "samples.csv")},
-                  "rows": rows, "message": f"方案 C：{base_n} OLHS + {len(prior_rows)} LLM + {len(active_rows)} 主动"}
+                  "message": f"方案 C：{base_n} OLHS + {len(prior_rows)} LLM + {len(active_rows)} 主动",
+                  "_rows": rows}
         _dump(result, out_dir, quiet)
         return result
 
