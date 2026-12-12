@@ -27,6 +27,12 @@ def feats_for(row, kind):
         names = RAW
     elif kind == "B":
         names = BASE
+    elif kind == "J":
+        names = BASE + ["log_C_bend_eff"]
+    elif kind == "K":
+        names = BASE + ["log_C_bend_eff", "log_C_shear"]
+    elif kind == "L":
+        names = BASE + ["log_C_bend_eff", "log_C_shear", "pad_ratio"]
     elif kind == "H":
         names = BASE + CAD
     elif kind == "I":
@@ -95,9 +101,9 @@ def main():
         for te in np.array_split(idx, 5):
             folds.append((np.setdiff1d(np.arange(len(y)), te), te))
     results = []
-    for fk in ("A", "B", "C", "H", "I"):
+    for fk in ("A", "B", "J", "K", "L"):
         X, names = np.array([feats_for(r, fk)[0] for r in data], float), feats_for(data[0], fk)[1]
-        for model in (("gp", "resid", "ens") if fk in ("H", "I") else ("gp", "resid", "ens", "gbm", "et")):
+        for model in ("gp", "resid", "ens"):
             pred = np.empty(len(y))
             for tr, te in folds:
                 pred[te] = fit_predict(names, model, X[tr], y[tr], X[te], comp[tr], comp[te])
