@@ -16,7 +16,7 @@ import doe  # noqa: E402
 import geom_guard  # noqa: E402
 from registry import design_key, NAMES  # noqa: E402
 
-BANDS = [(3.0, 4.0), (4.0, 4.5), (4.5, 5.5), (5.5, 6.5), (6.5, 10.0), (10.0, 18.0)]
+BANDS = [(4.0, 4.5), (4.5, 5.5), (5.5, 6.5), (6.5, 10.0), (10.0, 18.0)]
 
 
 def feasible(row):
@@ -33,6 +33,7 @@ def main():
     ap.add_argument("--seed", type=int, default=20261211)
     ap.add_argument("--L", type=float, default=300.0)
     ap.add_argument("--D", type=float, default=60.0)
+    ap.add_argument("--exclude-csv", nargs="*", default=[], help="额外排除的设计 CSV")
     args = ap.parse_args()
     prof = doe.PROFILES["expanded"]
     rng = np.random.default_rng(args.seed)
@@ -48,6 +49,11 @@ def main():
                     existing.add(design_key(c["design"]))
             except Exception:  # noqa: BLE001
                 pass
+
+    for ep in args.exclude_csv:
+        if os.path.exists(ep):
+            for r in csv.DictReader(open(ep, encoding="utf-8-sig")):
+                existing.add(design_key(r))
 
     rows = []
     per = max(1, (args.n - 6) // len(BANDS))
@@ -78,7 +84,7 @@ def main():
                "a_ratio": float(rng.choice([prof["a_ratio"][0], prof["a_ratio"][1]])),
                "c_ratio": float(rng.choice([prof["c_ratio"][0], prof["c_ratio"][1]])),
                "n": float(rng.choice([prof["n"][0], prof["n"][1]])),
-               "arm_t": float(rng.choice([3.0, 18.0])),
+               "arm_t": float(rng.choice([4.0, 18.0])),
                "arm_w": float(rng.choice([prof["arm_w"][0], prof["arm_w"][1]]))}
         if feasible(row) and design_key(row) not in existing:
             existing.add(design_key(row)); rows.append(row); corners += 1
