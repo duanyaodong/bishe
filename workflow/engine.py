@@ -23,8 +23,60 @@ for p in (ROOT, os.path.join(ROOT, "sampling"), os.path.join(ROOT, "rag")):
 PY = os.path.join(ROOT, ".venv", "Scripts", "python.exe")
 PYFEA = os.path.join(ROOT, ".venv_fea", "Scripts", "python.exe")
 HOLDOUT = os.path.join(ROOT, "data", "holdout_final2", "test_designs.csv")
+ALL8 = ["L", "D", "wheelbase", "a_ratio", "c_ratio", "n", "arm_t", "arm_w"]
 COVER_BAND = (4.5, 6.0)
 COVER_MIN = 20
+
+
+def join_validation(pred, act, u_accept_pct=15.0, mass_accept_pct=10.0):
+    """按 8 维设计键把"代理预测"和"FEA 真值"配对，返回验证报告。
+
+    P0-2：旧实现 ``zip(pred, act)`` 按行配对。只要两边行序不同（择点阶段
+    已按约束过滤、FEA 会跳过失败点），配到的就是不同设计，算出来的误差
+    与模型无关。此外 LCB 值（mean−kσ）绝不能当作预测值去对真值比较，
+    这里点误差只用 μ，LCB 的覆盖率单独统计。
+    """
+    def _key(d):
+        return tuple(round(float(d[k]), 5) for k in ALL8)
+
+    akey = {}
+    for a in act:
+        if str(a.get("ok", "")).lower() == "true":
+            akey[_key(a)] = a
+    rows, unmatched = [], []
+    n_lcb = n_lcb_hit = 0
+    for p in pred:
+        k = _key(p)
+        a = akey.get(k)
+        if a is None:
+            unmatched.append({"case": p.get("case"), "design": dict(zip(ALL8, k))})
+            continue
+        u_mu = float(p.get("u_avg_mm_mu") or p["u_avg_mm"])
+        m_mu = float(p.get("mass_total_g_mu") or p["mass_total_g"])
+        u_true = float(a["u_avg_mm"])
+        eu = 100 * (u_mu - u_true) / u_true
+        em = 100 * (m_mu - float(a["mass_total_g"])) / float(a["mass_total_g"])
+        rec = {"reason": p.get("reason"), "arm_t": float(p["arm_t"]),
+               "u_true": u_true, "u_pred_mu": u_mu, "u_err": round(eu, 2),
+               "mass_true": float(a["mass_total_g"]), "mass_pred_mu": m_mu,
+               "mass_err": round(em, 2), "sigma_max": a.get("sigma_max_mpa")}
+        if p.get("u_avg_mm_lcb"):
+            n_lcb += 1
+            rec["u_pred_lcb"] = float(p["u_avg_mm_lcb"])
+            if float(p["u_avg_mm_lcb"]) <= u_true:
+                n_lcb_hit += 1
+                rec["lcb_covers_truth"] = True
+        rows.append(rec)
+    ok = bool(rows) and all(abs(r["u_err"]) <= u_accept_pct for r in rows) \
+        and all(abs(r["mass_err"]) <= mass_accept_pct for r in rows)
+    uerrs = sorted(abs(r["u_err"]) for r in rows)
+    return {"points": rows, "ok": ok, "u_accept_pct": u_accept_pct,
+            "n_pred": len(pred), "n_joined": len(rows),
+            "n_unmatched": len(unmatched), "unmatched": unmatched,
+            "u_err_max_abs": round(uerrs[-1], 2) if uerrs else None,
+            "u_err_median_abs": round(uerrs[len(uerrs) // 2], 2) if uerrs else None,
+            "lcb_points": n_lcb,
+            "lcb_coverage": (round(n_lcb_hit / n_lcb, 4) if n_lcb else None)}
 
 
 class WorkflowEngine:
@@ -42,6 +94,10 @@ class WorkflowEngine:
         if self.sampling_scheme == "c":
             self.prev_registry = None   # 方案 C 走干净实验，避免旧数据影响主动学习
         self.u_accept = float(cfg.get("u_error_accept", 0.15))
+        self.train_cfg = {}
+        _tcfg = os.path.join(ROOT, "config", "train.json")
+        if os.path.exists(_tcfg):
+            self.train_cfg = json.load(open(_tcfg, encoding="utf-8"))
         stamp = time.strftime("%Y%m%d-%H%M%S")
         self.base = os.path.abspath(base_dir or os.path.join(ROOT, out_root, "workflow", stamp))
         os.makedirs(os.path.join(self.base, "logs"), exist_ok=True)
@@ -184,7 +240,7 @@ class WorkflowEngine:
                   ensure_ascii=False, indent=2)
         proc, _ = self._run([PYFEA, os.path.join(ROOT, "fea", "run_frames_batch.py"),
                              "--manifest", os.path.join(rdir, "manifest.json"),
-                             "--smrtsize", "1", "--krefine-local",
+                             "--smrtsize", "1",
                              "--out", rdir], "fea_retry", timeout=3600, allow_fail=True)
         rr = os.path.join(rdir, "fea_results.csv")
         if not os.path.exists(rr):
@@ -328,17 +384,31 @@ class WorkflowEngine:
         self._run(rcmd, tag + "_registry", timeout=1800)
         self.registry = os.path.join(out, "manifest.json")
         models = os.path.join(self.base, f"surrogate_r{round_no}")
+        tc = self.train_cfg
+        local_min = int(tc.get("local_u_min", 12))
         tcmd = [PY, os.path.join(ROOT, "surrogate", "train_surrogate.py"),
                 "--manifest", self.registry, "--empirical",
                 "--cd-file", os.path.join(out, "cd_empirical.csv"),
-                "--out", models, "--trend", "auto", "--accept-metric", "medape",
-                "--log-y", "auto", "--bounds-profile", "expanded",
-                "--cv-folds", "3", "--cv-repeats", "3", "--nugget", "0.01",
-                "--local-u-min", "12"]
+                "--out", models,
+                "--fixed", tc.get("fixed", "L,D"),
+                "--trend", tc.get("trend", "auto"),
+                "--accept-metric", tc.get("accept_metric", "medape"),
+                "--log-y", tc.get("log_y", "auto"),
+                "--bounds-profile", tc.get("bounds_profile", "expanded"),
+                "--cv-folds", str(tc.get("cv_folds", 3)),
+                "--cv-repeats", str(tc.get("cv_repeats", 3)),
+                "--cv-block-vars", tc.get("cv_block_vars", "arm_t,wheelbase"),
+                "--primary-cv", tc.get("primary_cv", "blocked"),
+                "--nugget", str(tc.get("nugget", 1e-3)),
+                "--nugget-mode", tc.get("nugget_mode", "fixed"),
+                "--nugget-noise", str(tc.get("nugget_noise", 0.0)),
+                "--local-u-min", str(local_min),
+                "--local-u-bands", tc.get(
+                    "local_u_bands", "[[3,4],[4.5,6],[6,10],[10,17],[17,18]]")]
         self._run(tcmd, tag + "_model", timeout=7200)
         rep = json.load(open(os.path.join(models, "surrogate_report.json"), encoding="utf-8"))
         if rep.get("responses", {}).get("u_avg_mm", {}).get("local_u") is None:
-            tcmd[tcmd.index("12")] = "8"
+            tcmd[tcmd.index(str(local_min))] = "8"
             self._run(tcmd, tag + "_model2", timeout=7200)
         self.models = os.path.join(models, "models")
         self.state["paths"][f"registry_r{round_no}"] = self.registry
@@ -351,10 +421,18 @@ class WorkflowEngine:
             return self.state["paths"][f"pareto_r{round_no}"]
         self._set_stage("optimize", round=round_no)
         out = os.path.join(self.base, f"optimization_r{round_no}")
-        self._run([PY, os.path.join(ROOT, "optimization", "nsga2.py"),
-                   "--manifest", self.registry, "--models", self.models, "--out", out,
-                   "--pop", "150", "--gen", "200", "--lcb-k", "1.5",
-                   "--bounds-profile", "expanded"], tag, timeout=3600)
+        tc = self.train_cfg
+        ocmd = [PY, os.path.join(ROOT, "optimization", "nsga2.py"),
+                "--manifest", self.registry, "--models", self.models, "--out", out,
+                "--pop", str(tc.get("optimizer_pop", 150)),
+                "--gen", str(tc.get("optimizer_gen", 200)),
+                "--objectives", tc.get("objectives", "mass_total_g,u_over_F,Cd"),
+                "--lcb-k", str(tc.get("lcb_k", 1.5)),
+                "--lcb-targets", tc.get("lcb_targets", "u_avg_mm,u_over_F"),
+                "--bounds-profile", tc.get("optimizer_bounds_profile", "expanded")]
+        if not bool(tc.get("analytic_cd", True)):
+            ocmd.append("--no-analytic-cd")
+        self._run(ocmd, tag, timeout=3600)
         p = os.path.join(out, "pareto_front.csv")
         self.state["paths"][f"pareto_r{round_no}"] = p
         self._mark(tag); return p
@@ -368,7 +446,9 @@ class WorkflowEngine:
         pareto = self.state["paths"][f"pareto_r{round_no}"]
         self._run([PY, os.path.join(ROOT, "optimization", "validate_pareto.py"),
                    "--pareto", pareto, "--exclude-manifest", self.registry,
-                   "--out", os.path.join(val, "validation_points.csv")], tag + "_select", timeout=600)
+                   "--models", self.models, "--lcb-k", "1.5",
+                   "--out", os.path.join(val, "validation_points.csv")],
+                  tag + "_select", timeout=600)
         self._run([PY, os.path.join(ROOT, "aero", "infill_to_samples.py"),
                    "--infill", os.path.join(val, "validation_points.csv")], tag + "_csv", timeout=600)
         run = os.path.join(ROOT, "out", f"wf_val_{os.path.basename(self.base)}_r{round_no}")
@@ -386,20 +466,10 @@ class WorkflowEngine:
                                         encoding="utf-8-sig")))
         act = list(csv.DictReader(open(os.path.join(run, "fea_results.csv"),
                                        encoding="utf-8-sig")))
-        rows = []
-        for p, a in zip(pred, act):
-            if str(a.get("ok", "")).lower() != "true":
-                continue
-            eu = 100 * (float(p["u_avg_mm"]) - float(a["u_avg_mm"])) / float(a["u_avg_mm"])
-            em = 100 * (float(p["mass_total_g"]) - float(a["mass_total_g"])) / float(a["mass_total_g"])
-            rows.append({"reason": p["reason"], "arm_t": float(p["arm_t"]),
-                         "u_true": float(a["u_avg_mm"]), "u_pred": float(p["u_avg_mm"]),
-                         "u_err": round(eu, 2), "mass_err": round(em, 2),
-                         "sigma_max": a.get("sigma_max_mpa")})
-        ok = bool(rows) and all(abs(r["u_err"]) <= self.u_accept * 100 for r in rows) \
-            and all(abs(r["mass_err"]) <= 10.0 for r in rows)
-        report = {"round": round_no, "points": rows, "ok": ok,
-                  "u_accept_pct": self.u_accept * 100}
+
+        # P0-2：按设计键连接（见 join_validation 的说明）
+        report = join_validation(pred, act, self.u_accept * 100)
+        report["round"] = round_no
         json.dump(report, open(os.path.join(val, "validation_report.json"), "w", encoding="utf-8"),
                   ensure_ascii=False, indent=2)
         self.state[f"validation_r{round_no}"] = report

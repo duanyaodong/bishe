@@ -8,8 +8,16 @@ import argparse
 import csv
 import json
 import os
+import sys
 
 import numpy as np
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+for _p in (ROOT, os.path.join(ROOT, "surrogate"),
+           os.path.join(ROOT, "optimization")):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+import objectives as objmod  # noqa: E402
 
 ALL8 = ["L", "D", "wheelbase", "a_ratio", "c_ratio", "n", "arm_t", "arm_w"]
 
@@ -24,6 +32,11 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--pareto", required=True)
     ap.add_argument("--knee-json", default="")
+    ap.add_argument("--models", default="",
+                    help="模型目录：给出后按设计重算点预测（时不带 LCB），"
+                         "把 LCB 单独列出，避免拿罚过的值对 FEA 真值")
+    ap.add_argument("--lcb-k", type=float, default=1.5)
+    ap.add_argument("--lcb-targets", default="u_avg_mm,u_over_F")
     ap.add_argument("--out", default="")
     ap.add_argument("--exclude-manifest", default="",
                     help="排除已参与训练的设计，保证独立验证")
@@ -53,9 +66,9 @@ def main():
             if all(abs(float(r[k]) - float(knee[k])) < 1e-6 for k in ALL8 if k in knee):
                 picks.append((r, "knee")); break
     if not picks:
-        obj = [c for c in rows[0] if c not in ALL8]
+        obj = [c for c in rows[0] if c not in ALL8 and not c.endswith(("_mu", "_sd"))]
         F = np.array([[float(r[c]) for c in obj] for r in rows])
-        Fn = (F - F.min(0)) / np.maximum(F.max(0) - F.min(0), 1e-12)
+        Fn = objmod.normalize(F, F.min(0), F.max(0), objmod.log_mask_for(F))
         picks.append((rows[int(np.argmin(np.linalg.norm(Fn, axis=1)))], "knee(calc)"))
 
     if "mass_total_g" in rows[0]:
@@ -80,6 +93,28 @@ def main():
         out_rows.append(row)
 
     fields = ALL8 + ["reason"] + [k for k in rows[0] if k not in ALL8]
+    # ---- 按设计重算点预测（P0-2）：LCB 单列，绝不拿罚过的值对 FEA ----
+    if args.models:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import objectives as objmod2
+        models = objmod2.load_models(args.models)
+        lcb_targets = [s.strip() for s in args.lcb_targets.split(",") if s.strip()]
+        scales = objmod2.sigma_scales(args.models)
+        objs = [o for o in models]
+        ev = objmod2.evaluate(models, out_rows, objs, lcb_k=0.0,
+                              lcb_targets=lcb_targets, scales=scales)
+        ev_lcb = objmod2.evaluate(models, out_rows, objs, lcb_k=args.lcb_k,
+                                  lcb_targets=lcb_targets, scales=scales)
+        for i, row in enumerate(out_rows):
+            for j, o in enumerate(objs):
+                row[f"{o}_mu"] = round(float(ev["mu"][i, j]), 6)
+                row[f"{o}_sd"] = round(float(ev["sd"][i, j]), 6)
+                if o in lcb_targets:
+                    row[f"{o}_lcb"] = round(float(ev_lcb["Y"][i, j]), 6)
+        for o in objs:
+            for suffix in (f"{o}_mu", f"{o}_sd", f"{o}_lcb"):
+                if suffix not in fields and any(suffix in r for r in out_rows):
+                    fields.append(suffix)
     os.makedirs(os.path.dirname(out), exist_ok=True)
     with open(out, "w", newline="", encoding="utf-8-sig") as f:
         w = csv.DictWriter(f, fieldnames=fields, extrasaction="ignore")

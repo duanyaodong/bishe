@@ -56,14 +56,31 @@ def main():
     reg = args.candidate_registry or os.path.join(args.out, "registry")
     run([PY, os.path.join(ROOT, "surrogate", "registry.py"),
          "--batch", args.base_registry, run_dir, "--out", reg, "--mesh-version", "sm1"], timeout=1800)
-    # 训练全局 + 专家（训练脚本只写专家 meta，全局模型单独存）
+    # 训练全局 + 专家（口径与 workflow/engine.py 完全一致，读 config/train.json）
     models = os.path.join(args.out, "models")
+    tc = {}
+    tcfg = os.path.join(ROOT, "config", "train.json")
+    if os.path.exists(tcfg):
+        tc = json.load(open(tcfg, encoding="utf-8"))
     run([PY, os.path.join(ROOT, "surrogate", "train_surrogate.py"),
          "--manifest", os.path.join(reg, "manifest.json"), "--empirical",
          "--cd-file", os.path.join(reg, "cd_empirical.csv"), "--out", models,
-         "--trend", "linear", "--bounds-profile", "certified", "--min-arm-t", "4",
-         "--cv-folds", "3", "--cv-repeats", "3", "--nugget", "0.01",
-         "--local-u-min", "20"], timeout=7200)
+         "--fixed", tc.get("fixed", "L,D"),
+         "--trend", tc.get("trend", "auto"),
+         "--accept-metric", tc.get("accept_metric", "medape"),
+         "--log-y", tc.get("log_y", "auto"),
+         "--bounds-profile", tc.get("bounds_profile", "expanded"),
+         "--min-arm-t", str(tc.get("min_arm_t", 4.0)),
+         "--cv-folds", str(tc.get("cv_folds", 3)),
+         "--cv-repeats", str(tc.get("cv_repeats", 3)),
+         "--cv-block-vars", tc.get("cv_block_vars", "arm_t,wheelbase"),
+         "--primary-cv", tc.get("primary_cv", "blocked"),
+         "--nugget", str(tc.get("nugget", 1e-3)),
+         "--nugget-mode", tc.get("nugget_mode", "fixed"),
+         "--local-u-min", str(tc.get("local_u_min", 12)),
+         "--local-u-bands", tc.get("local_u_bands",
+                                   "[[3,4],[4.5,6],[6,10],[10,17],[17,18]]")],
+        timeout=7200)
     run([PY, os.path.join(ROOT, "surrogate", "train_corner_expert.py"),
          "--manifest", os.path.join(reg, "manifest.json"), "--boxes", args.boxes,
          "--out", os.path.join(models, "models"), "--min-box", "8"], timeout=1800)

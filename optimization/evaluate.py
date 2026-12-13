@@ -24,6 +24,8 @@ sys.path.insert(0, os.path.join(ROOT, "surrogate"))
 from kriging import Kriging  # noqa: E402
 from features import vector  # noqa: E402
 from hybrid_u import load_hybrid  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import objectives as objmod  # noqa: E402
 
 ALL8 = ["L", "D", "wheelbase", "a_ratio", "c_ratio", "n", "arm_t", "arm_w"]
 DEFAULT_OBJ = ["mass_total_g", "u_avg_mm", "Cd"]
@@ -134,6 +136,14 @@ def main():
     ap.add_argument("--save-reference", default="", help="保存生成的参考前沿 CSV")
     ap.add_argument("--objectives", default=",".join(DEFAULT_OBJ))
     ap.add_argument("--ref-samples", type=int, default=20000)
+    ap.add_argument("--hv-ref-json", default="",
+                    help="固定的 HV 归一化参考（ideal/nadir）JSON，跨 run 可比")
+    ap.add_argument("--hv-ref-from", nargs="*", default=[],
+                    help="用这批 Pareto CSV 的并集推导 ideal/nadir（一次算好、长期复用）")
+    ap.add_argument("--hv-ref-out", default="",
+                    help="把本 run 使用的 ideal/nadir 写到该 JSON")
+    ap.add_argument("--log-axes", default="auto", choices=["auto", "none"],
+                    help="auto=跨度>20× 的目标轴按对数归一化（防 u 轴退化）")
     ap.add_argument("--mc", type=int, default=300000)
     ap.add_argument("--bound-tol", type=float, default=1e-6)
     ap.add_argument("--bounds-profile", default="certified",
@@ -202,20 +212,64 @@ def main():
             for row in ref_F:
                 w.writerow({o: round(float(v), 6) for o, v in zip(objectives, row)})
 
-    allF = F if ref_F is None else np.vstack([F, ref_F])
-    ideal = allF.min(0)
-    nadir = allF.max(0)
-    span = np.maximum(nadir - ideal, 1e-12)
-    Fn = (F - ideal) / span
+    # ------------------------------------------------------------ 统一归一化（P0-3）
+    # 旧实现 ideal/nadir = min/max(Pareto ∪ 本 run 参考前沿)，等于每个 run
+    # 用自己/自己邻域的极值归一化 → HV 跨 run 不可比（统一归一化后
+    # 0.9258±0.0480 → 0.8620±0.0101 且排序改变）。现在优先用固定参考。
+    def _pool_bounds(paths):
+        pool = []
+        for pth in paths:
+            for rr in csv.DictReader(open(pth, encoding="utf-8-sig")):
+                pool.append([float(rr[o]) for o in objectives])
+        A = np.asarray(pool, float)
+        # 只用并集里的非支配点定极值：被支配的点会把 nadir 推到"最差可行解"
+        # 之外，使 HV 系统性偏低，且与"前沿覆盖范围"的直觉不符。
+        A = nondominated_fast(A)
+        return A.min(0), A.max(0)
+
+    hv_kind = "self"
+    if args.hv_ref_json and os.path.exists(args.hv_ref_json):
+        meta = json.load(open(args.hv_ref_json, encoding="utf-8"))
+        ideal = np.array([meta["ideal"][o] for o in objectives], float)
+        nadir = np.array([meta["nadir"][o] for o in objectives], float)
+        hv_kind = "fixed_json"
+    elif args.hv_ref_from:
+        ideal, nadir = _pool_bounds(args.hv_ref_from)
+        hv_kind = "fixed_pool"
+    elif ref_F is not None:
+        allF = np.vstack([F, ref_F])
+        ideal, nadir = allF.min(0), allF.max(0)
+        hv_kind = "self+reference"
+    else:
+        ideal, nadir = F.min(0), F.max(0)
+        hv_kind = "self"
+
+    log_mask = None
+    if args.log_axes == "auto":
+        pos_hi = np.maximum(nadir, 1e-300)
+        pos_lo = np.where(ideal > 0, ideal, pos_hi / 1e6)
+        log_mask = (pos_hi / np.maximum(pos_lo, 1e-300)) > 20.0
+        if not log_mask.any():
+            log_mask = None
+    Fn = objmod.normalize(F, ideal, nadir, log_mask)
     ref_point = np.full(len(objectives), 1.1)
     hv = hv_mc(Fn, ref_point, args.mc, args.seed)
 
     if ref_F is not None:
-        Rn = (ref_F - ideal) / span
+        Rn = objmod.normalize(ref_F, ideal, nadir, log_mask)
         igd = ige(Fn, Rn)
     else:
         Rn = None
         igd = None
+
+    if args.hv_ref_out:
+        with open(args.hv_ref_out, "w", encoding="utf-8") as f:
+            json.dump({"objectives": objectives,
+                       "ideal": dict(zip(objectives, ideal.tolist())),
+                       "nadir": dict(zip(objectives, nadir.tolist())),
+                       "log_axes": [] if log_mask is None else
+                       [objectives[j] for j in range(len(objectives)) if log_mask[j]],
+                       "source": hv_kind}, f, ensure_ascii=False, indent=2)
 
     sp = spacing(Fn)
     ms = max_spread(Fn)
@@ -239,6 +293,9 @@ def main():
         "objectives": objectives,
         "ideal": dict(zip(objectives, np.round(ideal, 6))),
         "nadir": dict(zip(objectives, np.round(nadir, 6))),
+        "hv_kind": hv_kind,
+        "log_axes": [] if log_mask is None else
+        [objectives[j] for j in range(len(objectives)) if log_mask[j]],
         "HV": round(hv, 6),
         "IGD": None if igd is None else round(igd, 6),
         "spacing": round(sp, 6),
@@ -255,6 +312,10 @@ def main():
         json.dump(metrics, f, ensure_ascii=False, indent=2)
     print(f"[eval] n={metrics['n']} HV={metrics['HV']} IGD={metrics['IGD']} "
           f"spacing={metrics['spacing']} max_spread={metrics['max_spread']}")
+    print(f"[eval] HV 归一化={hv_kind} 对数轴={metrics['log_axes']}")
+    if hv_kind == "self":
+        print("[eval][警告] 无固定参考：HV 用本 run 自身极值归一化，跨 run 不可比。"
+              "请用 --hv-ref-json / --hv-ref-from。")
     print(f"[eval] 边界聚集={metrics['boundary_ratio']:.1%} "
           f"可行率={metrics['feasibility_rate']:.1%} 违例={viol}")
     print(f"[eval] -> {out}")

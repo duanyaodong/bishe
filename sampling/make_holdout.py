@@ -8,13 +8,15 @@ import os
 import sys
 
 import numpy as np
-from scipy.stats import qmc
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT); sys.path.insert(0, os.path.join(ROOT, "sampling")); sys.path.insert(0, os.path.join(ROOT, "surrogate"))
 import doe  # noqa: E402
 import geom_guard  # noqa: E402
-from registry import design_key, NAMES  # noqa: E402
+from lhs import lhs_points  # noqa: E402
+from registry import design_key as _dk_impl, NAMES  # noqa: E402
+
+design_key = _dk_impl
 
 BANDS = [(4.0, 4.5), (4.5, 5.5), (5.5, 6.5), (6.5, 10.0), (10.0, 18.0)]
 
@@ -59,11 +61,11 @@ def main():
     per = max(1, (args.n - 6) // len(BANDS))
     for lo, hi in BANDS:
         got = 0
-        for _ in range(20000):
+        # 批量 LHS（P1-7）：单点 LHS == 均匀随机，必须整批分层
+        cand = lhs_points(np.zeros(5), np.ones(5), max(per * 40, 400), rng)
+        for u in cand:
             if got >= per:
                 break
-            # 5 个自由维 LHS；arm_t 在本层
-            u = qmc.LatinHypercube(d=5, seed=int(rng.integers(1 << 30))).random(1)[0]
             row = {"L": args.L, "D": args.D,
                    "wheelbase": prof["wheelbase"][0] + u[0] * (prof["wheelbase"][1] - prof["wheelbase"][0]),
                    "a_ratio": prof["a_ratio"][0] + u[1] * (prof["a_ratio"][1] - prof["a_ratio"][0]),

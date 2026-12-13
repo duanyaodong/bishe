@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
-"""按 arm_t 带或联合盒补点：LHS + 几何约束。"""
+"""按 arm_t 带或联合盒补点：批量 LHS + 几何约束。"""
 import argparse, csv, json, os, sys
 import numpy as np
-from scipy.stats import qmc
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT); sys.path.insert(0, os.path.join(ROOT, "sampling")); sys.path.insert(0, os.path.join(ROOT, "surrogate"))
 import doe, geom_guard  # noqa: E402
+from lhs import lhs_points  # noqa: E402
 from registry import NAMES  # noqa: E402
 FREE = ["wheelbase", "a_ratio", "c_ratio", "n", "arm_t", "arm_w"]
 
@@ -36,11 +36,11 @@ def main():
     lo = np.array(lo); hi = np.array(hi); span = hi - lo
     rng = np.random.default_rng(args.seed)
     rows = []
-    for _ in range(50000):
+    # 批量 LHS：一次生成 20 倍候选，再按几何约束过滤（P1-7）
+    cand = lhs_points(lo, hi, max(args.need * 20, 200), rng)
+    for vals in cand:
         if len(rows) >= args.need:
             break
-        u = qmc.LatinHypercube(d=len(FREE), seed=int(rng.integers(1 << 30))).random(1)[0]
-        vals = lo + u * span
         r = {"L": args.L, "D": args.D}
         r.update({f: float(v) for f, v in zip(FREE, vals)})
         s = {"L": r["L"], "D": r["D"], "W": r["wheelbase"], "Ka": r["a_ratio"],

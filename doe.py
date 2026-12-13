@@ -118,7 +118,7 @@ BOUNDS_ORIGINAL: List[Tuple[str, float, float]] = [
     ("a_ratio",     0.15, 0.30),
     ("c_ratio",     0.15, 0.30),
     ("n",           1.50, 3.00),
-    ("arm_t",        3.0,  15.0),
+    ("arm_t",        3.0,  18.0),   # P2-12：上限 15 是首版知识库，已被认证域/数据推翻
     ("arm_w",       15.0,  27.0),
 ]
 NAMES = [b[0] for b in BOUNDS_ORIGINAL]
@@ -352,7 +352,7 @@ GLOBAL_BOUNDS: Dict[str, Tuple[float, float]] = {
     "Ka": (0.15, 0.30),
     "Kc": (0.15, 0.30),
     "n": (1.50, 3.00),
-    "arm_t": (3.0, 15.0),
+    "arm_t": (3.0, 18.0),
     "arm_w": (15.0, 27.0),
 }
 
