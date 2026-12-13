@@ -9,7 +9,9 @@ from kriging import Kriging
 from features import vector
 from corner_expert import gate_weight, save_expert_meta
 
-FEATS = FEATURES["u_avg_mm"]
+def _feats(fixed):
+    fx = {s.strip() for s in fixed.split(",") if s.strip()}
+    return [f for f in FEATURES["u_avg_mm"] if f not in fx]
 
 def inside(r, ranges):
     return all(lo <= float(r[k]) <= hi for k, (lo, hi) in ranges.items())
@@ -27,13 +29,15 @@ def main():
     ap.add_argument("--test-frac", type=float, default=0.25)
     ap.add_argument("--tau", type=float, default=0.15)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--fixed", default="L,D")
     args = ap.parse_args()
     cfg = json.load(open(args.boxes, encoding="utf-8"))
     d = os.path.dirname(args.manifest)
     rows, _ = load_rows(args.manifest, os.path.join(d, "fea_results.csv"),
                         os.path.join(d, "cd_empirical.csv"), ["L", "D"], empirical=False)
     rows = [r for r in rows if r.get("u_avg_mm") is not None]
-    X = np.array([vector(r, FEATS) for r in rows]); y = np.array([r["u_avg_mm"] for r in rows])
+    feats = _feats(args.fixed)
+    X = np.array([vector(r, feats) for r in rows]); y = np.array([r["u_avg_mm"] for r in rows])
     rng = np.random.default_rng(args.seed)
     adopted, report = [], []
     for b in cfg["boxes"]:
@@ -53,13 +57,14 @@ def main():
         w = np.array([gate_weight(rows[i], ranges, args.tau) for i in te])
         bp = (1 - w) * gp + w * ep
         mg = apes(gp, y[te]); me = apes(ep, y[te]); mb = apes(bp, y[te])
-        ok = (me[2] <= mg[2] * 1.05) or (mb[2] <= mg[2] * 1.05)
+        # 必须比全局好 5% 才启用，避免“略差也 adopted”
+        ok = (me[2] <= mg[2] * 0.95) or (mb[2] <= mg[2] * 0.95)
         rec = {"name": name, "n": int(len(idx)), "n_test": int(nte),
                "global": mg, "expert": me, "blend": mb, "adopted": bool(ok)}
         report.append(rec); print(name, rec)
         if ok:
             e2 = Kriging(nugget=1e-3, n_restart=5, seed=0, log_y=True, trend="linear")
-            e2.fit(X[idx], y[idx]); e2.features = FEATS
+            e2.fit(X[idx], y[idx]); e2.features = feats
             e2.save(os.path.join(args.out, f"corner_{name}.npz"))
             adopted.append(name)
     os.makedirs(args.out, exist_ok=True)
