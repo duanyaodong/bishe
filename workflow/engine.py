@@ -94,6 +94,9 @@ class WorkflowEngine:
         if self.sampling_scheme == "c":
             self.prev_registry = None   # 方案 C 走干净实验，避免旧数据影响主动学习
         self.u_accept = float(cfg.get("u_error_accept", 0.15))
+        # 网格一致性（P2-13）：单元尺度必须来自配置而不是散落的 "1"
+        self.fea_smrtsize = int(cfg.get("fea_smrtsize", 1))
+        self.fea_elem_size = cfg.get("fea_elem_size") or None
         self.train_cfg = {}
         _tcfg = os.path.join(ROOT, "config", "train.json")
         if os.path.exists(_tcfg):
@@ -149,6 +152,12 @@ class WorkflowEngine:
             raise RuntimeError(f"{stage} 失败(exit {proc.returncode})：" +
                                (proc.stderr or proc.stdout or "")[-500:])
         return proc, sec
+
+    def _mesh_args(self):
+        """FEA 网格参数（唯一来源 config/workflow.json）。"""
+        if self.fea_elem_size:
+            return ["--elem-size", str(self.fea_elem_size)]
+        return ["--smrtsize", str(self.fea_smrtsize)]
 
     def _latest_dir(self, root, need=("manifest.json",)):
         best = None
@@ -240,7 +249,7 @@ class WorkflowEngine:
                   ensure_ascii=False, indent=2)
         proc, _ = self._run([PYFEA, os.path.join(ROOT, "fea", "run_frames_batch.py"),
                              "--manifest", os.path.join(rdir, "manifest.json"),
-                             "--smrtsize", "1",
+                             *self._mesh_args(),
                              "--out", rdir], "fea_retry", timeout=3600, allow_fail=True)
         rr = os.path.join(rdir, "fea_results.csv")
         if not os.path.exists(rr):
@@ -265,7 +274,7 @@ class WorkflowEngine:
         self._set_stage("fea")
         man = os.path.join(self.run_dir, "manifest.json")
         fcmd = [PYFEA, os.path.join(ROOT, "fea", "run_frames_batch.py"),
-                "--manifest", man, "--smrtsize", "1"]
+                "--manifest", man, *self._mesh_args()]
         if os.path.exists(os.path.join(self.run_dir, "fea_results.csv")):
             fcmd.append("--resume")
         self._run(fcmd, "fea", timeout=7200, allow_fail=True)
@@ -321,7 +330,7 @@ class WorkflowEngine:
         if not rd:
             raise RuntimeError(f"{tag} 建模失败")
         self._run([PYFEA, os.path.join(ROOT, "fea", "run_frames_batch.py"),
-                   "--manifest", os.path.join(rd, "manifest.json"), "--smrtsize", "1"],
+                   "--manifest", os.path.join(rd, "manifest.json"), *self._mesh_args()],
                   f"fea_{tag}", timeout=3600, allow_fail=True)
         self._run([PY, os.path.join(ROOT, "aero", "empirical_cd.py"),
                    "--manifest", os.path.join(rd, "manifest.json")], f"cd_{tag}", timeout=600)
@@ -458,7 +467,7 @@ class WorkflowEngine:
                    "--out", run, "--flat"], tag + "_model", timeout=900)
         self._run([PYFEA, os.path.join(ROOT, "fea", "run_frames_batch.py"),
                    "--manifest", os.path.join(run, "manifest.json"),
-                   "--smrtsize", "1", "--validation-stress"], tag + "_fea",
+                   *self._mesh_args(), "--validation-stress"], tag + "_fea",
                   timeout=1800, allow_fail=True)
         self._run([PY, os.path.join(ROOT, "aero", "empirical_cd.py"),
                    "--manifest", os.path.join(run, "manifest.json")], tag + "_cd", timeout=600)

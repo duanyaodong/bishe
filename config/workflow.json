@@ -2,14 +2,10 @@
   "bounds_profile": "certified",
   "samples_per_free": 40,
   "fea_smrtsize": 1,
+  "fea_elem_size": null,
   "u_error_accept": 0.15,
   "lcb_k": 1.5,
-  "objectives": [
-    "mass_total_g",
-    "u_avg_mm",
-    "Cd"
-  ],
-  "note": "u 代理误差按 15% 工程可接受；优化用 LCB k=1.5 保守；Cd 仍为经验公式 provisional",
+  "note": "网格参数只在这里定义（P2-13）：fea_elem_size 一旦给出就用固定单元尺寸重算，优先于 smrtsize；objectives/训练口径见 config/train.json，不在此重复。",
   "sampling_scheme": "legacy",
   "active_frac": 0.2
 }

@@ -32,7 +32,7 @@
 | P0-1 | u 目标漏掉载荷 `F_net`（223.9–637.0 g → 4.22×） | 新增 `surrogate/physics.py` 作为唯一权威：`F_net = k·m·g/4 − m_motor·g`，与 `fea/batch_solve.py` 逐位一致（max\|ΔF\|=5e-5 N）；新增目标 `u_over_F`，训练/优化/评估全链路可选 | 同折对照（§2.1）：MedAPE 5.72→3.83%，P90 14.73→10.34%，max 80.4→31.9% |
 | P0-2 | `validate()` 按行 `zip` 配对，且拿 LCB 值对 FEA 真值 | 抽出 `workflow.engine.join_validation()`：按 8 维设计键连接、报告未匹配项；点误差只用 μ，LCB 覆盖率单列；`validate_pareto.py --models` 按设计重算 μ/σ/LCB | `tools/test_fixes.py::test_engine_join`（乱序+缺失+LCB 三组断言全过）；`validation_points.csv` 新增 `*_mu/_sd/_lcb` 列 |
 | P0-3 | HV 用本 run 自己的 ideal/nadir | `evaluate.py` 新增 `--hv-ref-json / --hv-ref-from / --hv-ref-out`；固定参考下跨 run 可比，`metrics.json` 记录 `hv_kind` 与归一化用的 ideal/nadir | §2.2：0.9258±0.0480 → 0.6431±0.0205，且 run2/run3 排序翻转 |
-| P0-4 | "可行率 100%"是先过滤再统计 | `nsga2.py` 先记 `front0` 总数与不可行数，再过滤；同时报末代种群可行数 | `pareto_front.json.feasibility = {front0, front0_feasible, front0_infeasible, rate, population_feasible}` |
+| P0-4 | "可行率 100%"是先过滤再统计 | `nsga2.feasibility_stats()`：先记 `front0` 总数与不可行数再过滤；同时报末代种群可行数 | `test_fixes.py::test_feasibility_rate`（4 个解 2 可行 → 50%；全不可行 → 0%）；`pareto_front.json.feasibility` |
 | P0-5 | `u_avg_mm` 缺失静默回退 `u_max_mm`（差约 10×） | `_u_from_row(strict=True)`：缺失即丢弃并计数；`--allow-u-max-fallback` 才回退且打标记 | `tools/test_fixes.py::test_u_fallback`；训练日志打印丢弃数 |
 
 ### P1（采样/实验设计）
@@ -195,7 +195,35 @@ for %i in (0 1 2 3 4) do .venv\Scripts\python.exe optimization\evaluate.py ^
 
 ---
 
-## 6. 文件变更一览
+## 7. 证据索引（每项 → 可复核的产物）
+
+| ID | 断言/产物 | 位置 | 复核方式 |
+|---|---|---|---|
+| P0-1 | `F_net` 与 FEA 记录一致（5e-5 N）；C·F 还原 u | `surrogate/physics.py` | `test_fixes.py::test_physics` |
+| P0-1 | u vs C 同折对照 | `out/target_compare.json` | `tools/compare_targets.py` |
+| P0-2 | 乱序+缺失仍正确配对；点误差用 μ；LCB 单列 | `workflow/engine.py:join_validation` | `test_fixes.py::test_engine_join` |
+| P0-2 | 预测 CSV 带 `*_mu/_sd/_lcb` 列 | `out/_fix_nsga_test/validation_points.csv` | `validate_pareto.py --models` |
+| P0-3 | HV 归一化可切换并记录约定 | `optimization/evaluate.py` | `--hv-ref-json / --hv-ref-from / --hv-ref-out`；`out/five_runs/run_*/metrics_unified.json` |
+| P0-4 | 可行率分母/全不可行 | `optimization/nsga2.py:feasibility_stats` | `test_fixes.py::test_feasibility_rate` |
+| P0-5 | u_avg 缺失不回退 | `train_surrogate._u_from_row` | `test_fixes.py::test_u_fallback` |
+| P1-6 | 随机 vs 分块两套 CV | `out/_fix_check_v2/surrogate_report.json` → `cv_random`/`cv_blocked` | 任一响应 |
+| P1-7 | 批量 LHS 分层性 | `sampling/lhs.py` | `test_fixes.py::test_lhs` |
+| P1-8 | 鲁棒选盒（多次 OOF + 稳定性） | `out/_jc_test/joint_boxes.json` | `sampling/joint_corner.py --oof-repeats 3` |
+| P1-9 | 12 点重叠 1 个；修正集 11 点 | `out/full_grid/holdout/overlap_report.json`、`independent/audit_meta.json` | `tools/tail_test_audit.py --fix` |
+| P1-9 | 尾测指标（12 vs 11） | `out/full_grid/holdout/tail_metrics_*.json` | `tools/tail_eval.py` |
+| P1-10 | 两条管线同参数 | `config/train.json` 被 `engine.py`/`corner_stage.py` 共同读取 | `grep -n "train.json" workflow/*.py` |
+| P2-11 | L_eff=wb/2−50、C/C_beam 分布 | `surrogate/physics.py`、`out/target_compare.json.shape_factor` | `test_fixes.py::test_physics` |
+| P2-12 | arm_t ∈ [3,18] 三处一致 | `doe.py`、`sampling/geom_guard.py` | `grep -n "arm_t" doe.py \| head` |
+| P2-13 | 同网格 p90=0 / 跨网格 max 66% / 511 设计 | `out/mesh_audit.json` | `fea/mesh_audit.py --dirs out` |
+| P2-13 | 网格参数不再散落，可固定 elem_size | `config/workflow.json`（`fea_elem_size`）→ `engine._mesh_args()` | 设 `fea_elem_size` 后 FEA 命令带 `--elem-size` |
+| P3-14 | Cd 解析、mass 不产生 LCB 列 | `optimization/objectives.py`、`pareto_front.csv` 列名 | `head -1 out/_fix_run_full/pareto_front.csv` |
+| P3-15 | σ 校准系数与分位 | `sigma_scale.json` | `test_fixes.py::test_sigma` |
+| P3-16 | 对数归一化 + knee 对比 | `optimization/objectives.log_mask_for` | `test_fixes.py::test_log_axis`；§2.4 |
+| 全部 | 13+2 项断言一次跑完 | `tools/test_fixes.py` | `python tools/test_fixes.py` |
+
+---
+
+## 8. 文件变更一览
 
 新增：
 - `surrogate/physics.py`（载荷/柔度/几何/解析 Cd 的唯一权威）
@@ -211,8 +239,9 @@ for %i in (0 1 2 3 4) do .venv\Scripts\python.exe optimization\evaluate.py ^
 - `optimization/nsga2.py`（解析 Cd、LCB 目标限定、可行率、对数 knee）
 - `optimization/evaluate.py`（固定 HV 参考、对数轴）
 - `optimization/validate_pareto.py`（按模型重算 μ/σ/LCB）
-- `workflow/engine.py`（键连接、去 KREFINE 重试、config 驱动）
+- `workflow/engine.py`（键连接、去 KREFINE 重试、config 驱动、网格参数走 `_mesh_args()`）
 - `workflow/corner_stage.py`（config 驱动的同一口径）
+- `config/workflow.json`（`fea_elem_size`：固定单元尺寸重算的入口）
 - `sampling/{supplement,joint_corner,make_holdout}.py`（批量 LHS / 鲁棒分箱）
 - `doe.py`、`sampling/geom_guard.py`、`frame_p.py`、`chat_agent.py`、
   `make_sampling_report.py`（arm_t 上限 15→18）

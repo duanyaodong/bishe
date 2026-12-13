@@ -183,6 +183,19 @@ def test_engine_join():
           and rep["lcb_coverage"] is not None)
 
 
+def test_feasibility_rate():
+    from optimization.nsga2 import feasibility_stats
+    cv = np.array([0.0, 0.0, 1e-9, 0.3, 0.0])
+    st = feasibility_stats([0, 1, 2, 3], cv, cv)
+    check("P0-4 可行率分母是第 1 层全部解，不是过滤后的解",
+          st["front0"] == 4 and st["front0_feasible"] == 2
+          and abs(st["rate"] - 0.5) < 1e-9 and st["front0_infeasible"] == 2,
+          str(st))
+    all_bad = feasibility_stats([0, 1], np.array([1.0, 2.0]), np.array([1.0, 2.0]))
+    check("P0-4 全部不可行时返回 0% 而不是崩/报 100%",
+          all_bad["rate"] == 0.0 and all_bad["front0_infeasible"] == 2)
+
+
 def main():
     test_physics()
     test_key_join()
@@ -193,6 +206,7 @@ def main():
     test_blocked_cv()
     test_sigma()
     test_engine_join()
+    test_feasibility_rate()
     print()
     if FAIL:
         print(f"失败 {len(FAIL)} 项：{FAIL}")

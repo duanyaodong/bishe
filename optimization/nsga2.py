@@ -141,6 +141,22 @@ def score(models, X, union, fixed, objectives, lcb_k, lcb_targets, analytic, sca
     return ev["Y"], cv, ev
 
 
+def feasibility_stats(front0, cv_front0, cv_pop):
+    """可行率的正确分母（P0-4）。
+
+    旧写法先把不可行解从第 1 层里删掉、再算"占比"，结果恒为 100%。
+    这里保留第 1 层总数与不可行数，另外给出末代种群的可行数。
+    """
+    n0 = int(len(front0))
+    feas = [i for i in front0 if cv_front0[i] <= 0]
+    return {"front0": n0,
+            "front0_feasible": len(feas),
+            "front0_infeasible": n0 - len(feas),
+            "rate": round(len(feas) / max(1, n0), 4),
+            "population_feasible": int(np.sum(np.asarray(cv_pop) <= 0)),
+            "population": int(len(cv_pop))}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--manifest", required=True)
@@ -241,16 +257,9 @@ def main():
 
     fronts = fast_nds(Fpen)
     front0 = fronts[0]
-    feasible_front = [i for i in front0 if cv[i] <= 0]
     # P0-4：先记分母，再过滤；不再用"过滤后 100%"冒充可行率
-    feasibility = {
-        "front0": int(len(front0)),
-        "front0_feasible": int(len(feasible_front)),
-        "front0_infeasible": int(len(front0) - len(feasible_front)),
-        "rate": round(len(feasible_front) / max(1, len(front0)), 4),
-        "population_feasible": int(np.sum(cv <= 0)),
-        "population": int(len(pop)),
-    }
+    feasibility = feasibility_stats(front0, cv, cv)
+    feasible_front = [i for i in front0 if cv[i] <= 0]
     if not feasible_front:
         raise SystemExit(f"第 1 层非支配解中没有可行解（{feasibility}）："
                          f"请放宽边界或检查约束")
