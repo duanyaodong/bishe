@@ -36,20 +36,33 @@ def join_validation(pred, act, u_accept_pct=15.0, mass_accept_pct=10.0):
     与模型无关。此外 LCB 值（mean−kσ）绝不能当作预测值去对真值比较，
     这里点误差只用 μ，LCB 的覆盖率单独统计。
     """
-    def _key(d):
-        return tuple(round(float(d[k]), 5) for k in ALL8)
+    # 容差配对：择点 CSV 里是全精度设计值，而 FEA 侧的 designs 经过
+    # infill_to_samples 的 %.6g 写出（197.695183 → 197.695），直接按 5 位小数
+    # 取整做键会全部配不上。距离用各维相对差的最大值，阈值 5e-4。
+    acts = [a for a in act if str(a.get("ok", "")).lower() == "true"]
+    used = [False] * len(acts)
 
-    akey = {}
-    for a in act:
-        if str(a.get("ok", "")).lower() == "true":
-            akey[_key(a)] = a
+    def _match(p, tol=5e-4):
+        best, bi, bd = None, -1, 9e9
+        for j, a in enumerate(acts):
+            if used[j]:
+                continue
+            d = max(abs(float(p[c]) - float(a[c])) / max(abs(float(p[c])), 1e-9)
+                    for c in ALL8)
+            if d < bd:
+                best, bi, bd = a, j, d
+        if best is None or bd > tol:
+            return None
+        used[bi] = True
+        return best
+
     rows, unmatched = [], []
     n_lcb = n_lcb_hit = 0
     for p in pred:
-        k = _key(p)
-        a = akey.get(k)
+        a = _match(p)
         if a is None:
-            unmatched.append({"case": p.get("case"), "design": dict(zip(ALL8, k))})
+            unmatched.append({"case": p.get("case"),
+                              "design": {c: p.get(c) for c in ALL8}})
             continue
         u_mu = float(p.get("u_avg_mm_mu") or p["u_avg_mm"])
         m_mu = float(p.get("mass_total_g_mu") or p["mass_total_g"])

@@ -181,6 +181,17 @@ def test_engine_join():
               for i in (0, 1, 3)), str(errs))
     check("P0-2 LCB 覆盖率单列统计", rep["lcb_points"] == 3
           and rep["lcb_coverage"] is not None)
+    # 造一个与真实链路一致的差异：择点值是全精度，FEA 侧是 %.6g 截断后的值
+    pred2 = [{**{k: v for k, v in p.items()},
+              "wheelbase": str(float(p["wheelbase"]) + 0.0003134),
+              "a_ratio": str(float(p["a_ratio"]) + 1.2e-7)}
+             for p in pred]
+    act2 = [{k: (f"{float(v):.6g}" if k in ("wheelbase", "a_ratio", "arm_t", "arm_w") else v)
+             for k, v in a.items()} for a in act if str(a.get("ok")) == "True"]
+    rep2 = join_validation(pred2, act2, u_accept_pct=50)
+    check("P0-2 容忍 CSV %.6g 截断（真实链路的下标差）",
+          rep2["n_joined"] == 3 and rep2["n_unmatched"] == 1,
+          f"joined={rep2['n_joined']} unmatched={rep2['n_unmatched']}")
 
 
 def test_feasibility_rate():
