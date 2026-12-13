@@ -56,4 +56,9 @@ def load_hybrid(models_dir, global_model=None):
     old = os.path.join(models_dir, "u_avg_mm_local.npz")
     if os.path.exists(old):
         locals_.append((4.5, 6.0, Kriging.load(old)))
-    return HybridU(global_model, locals_) if locals_ else global_model
+    base = HybridU(global_model, locals_) if locals_ else global_model
+    try:
+        from corner_expert import load_corner_moe
+        return load_corner_moe(models_dir, base)
+    except Exception:
+        return base

@@ -1,0 +1,7 @@
+{
+  "tau": 0.15,
+  "boxes": [
+    {"name": "thin_long", "ranges": {"arm_t": [4.0, 6.0], "wheelbase": [300.0, 320.0]}},
+    {"name": "thin_wide", "ranges": {"arm_t": [4.0, 6.0], "arm_w": [15.0, 17.0]}}
+  ]
+}
