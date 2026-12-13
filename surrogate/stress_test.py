@@ -15,6 +15,8 @@ def main():
     ap.add_argument("--run", default="out/certified_c/runs/20261212-163345-01")
     ap.add_argument("--holdout", default="data/holdout_certified")
     ap.add_argument("--out", default="out/certified_c/stress_test.json")
+    ap.add_argument("--target", default="sigma_max_mpa",
+                    choices=["sigma_max_mpa", "sigma_avg_mpa", "sigma_root_mpa"])
     args = ap.parse_args()
     rows, _ = load_rows(f"{args.run}/manifest.json", f"{args.run}/fea_results.csv",
                         f"{args.run}/cd_empirical.csv", ["L", "D"], empirical=False)
@@ -22,9 +24,9 @@ def main():
     data = []
     for r in rows:
         a = fs.get(r["case"])
-        if a and str(a.get("ok", "")).lower() == "true" and a.get("sigma_max_mpa"):
-            r["sigma_max_mpa"] = float(a["sigma_max_mpa"]); data.append(r)
-    X = np.array([vector(r, FEATS) for r in data]); ys = np.array([r["sigma_max_mpa"] for r in data]); yu = np.array([r["u_avg_mm"] for r in data])
+        if a and str(a.get("ok", "")).lower() == "true" and a.get(args.target):
+            r[args.target] = float(a[args.target]); data.append(r)
+    X = np.array([vector(r, FEATS) for r in data]); ys = np.array([r[args.target] for r in data]); yu = np.array([r["u_avg_mm"] for r in data])
     rng = np.random.default_rng(0); folds=[]
     for _ in range(2):
         idx=rng.permutation(len(data))
@@ -41,8 +43,8 @@ def main():
     H=[]; ht=[]
     for i,d in enumerate(hd):
         a=hf.get(f"case_{i:04d}")
-        if a and str(a.get("ok","")).lower()=="true" and a.get("sigma_max_mpa"):
-            H.append(vector(d,FEATS)); ht.append(float(a["sigma_max_mpa"]))
+        if a and str(a.get("ok","")).lower()=="true" and a.get(args.target):
+            H.append(vector(d,FEATS)); ht.append(float(a[args.target]))
     H=np.array(H); ht=np.array(ht)
     m=Kriging(nugget=0.01,n_restart=6,seed=0,log_y=True,trend="linear"); m.fit(X,ys); hp=m.predict(H)
     hape=np.abs((hp-ht)/ht)*100
