@@ -295,7 +295,7 @@ def main():
     ap.add_argument("--nugget", type=float, default=1e-8)
     ap.add_argument("--nugget-cv", action="store_true",
                     help="用交叉验证在网格上校准 nugget")
-    ap.add_argument("--trend", default="auto", choices=["auto", "constant", "linear"])
+    ap.add_argument("--trend", default="auto", choices=["auto", "constant", "linear", "quadratic"])
     ap.add_argument("--mass-4d", action="store_true",
                     help="mass 用 4 维：wheelbase、arm_t、arm_w、n")
     ap.add_argument("--accept-metric", default="medape",

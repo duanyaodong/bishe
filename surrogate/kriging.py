@@ -47,8 +47,8 @@ def metrics(y, yhat):
 class Kriging:
     def __init__(self, nugget=1e-8, n_restart=8, seed=0, log_y=False,
                  trend="constant"):
-        if trend not in ("constant", "linear"):
-            raise ValueError("trend 只能是 constant 或 linear")
+        if trend not in ("constant", "linear", "quadratic"):
+            raise ValueError("trend 只能是 constant / linear / quadratic")
         self.nugget = float(nugget)
         self.n_restart = int(n_restart)
         self.seed = int(seed)
@@ -57,9 +57,15 @@ class Kriging:
         self.fitted = False
 
     def _trend_matrix(self, Xs):
+        n, d = Xs.shape
         if self.trend == "constant":
-            return np.ones((Xs.shape[0], 1))
-        return np.column_stack([np.ones(Xs.shape[0]), Xs])
+            return np.ones((n, 1))
+        cols = [np.ones(n)] + [Xs[:, i] for i in range(d)]
+        if self.trend == "quadratic":
+            for i in range(d):
+                for j in range(i, d):
+                    cols.append(Xs[:, i] * Xs[:, j])
+        return np.column_stack(cols)
 
     def fit(self, X, y, bounds=None):
         X = np.asarray(X, float)
