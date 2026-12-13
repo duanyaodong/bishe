@@ -111,7 +111,18 @@ FEA             fea/run_frames_batch.py → fea/batch_solve.py（SOLID187, sm=1,
 
 ## 3. 如果决定清理：建议分三档
 
-**档 1｜直接删（无调用者、结论已进文档）**
+**档 1｜已删除（commit `6ba2edd`，无调用者、结论已进文档）**
+
+> 已删脚本：`surrogate/{model_compare, model_compare_sklearn, taper_pilot_test, taper_paired_test,
+> taper_repeated_holdout, blend_pilot_test, range_test, stability_test, stress_test, uncertainty_test,
+> trend_test, feature_ablation, learning_curve, error_map, eval_u_features, local_u_models,
+> ehvi_infill, infill}.py`、`sampling/local_doe.py`、`optimization/{scenario_pilot, loop_policy}.py`。
+> 安全性证据：删除前后模型预测 SHA256 与 NSGA-II 输出逐字节一致；24/24 生产模块 import 通过；
+> 88 个 py 文件全部编译通过；回归测试全过。
+> 注意：本文档与 `docs/*.md` 中指向这些脚本的"复现命令"已失效，但结论与数字仍有效；
+> 需要重跑时用 `git show 6ba2edd^:surrogate/<name>.py` 取回。
+
+（以下为原清单，供核对）
 - A1/A2/A3：`model_compare*.py`
 - A5/A6：`taper_*`、`blend_pilot_test.py`
 - A7/A8：`feature_ablation.py`
