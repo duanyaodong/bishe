@@ -5,6 +5,12 @@ import numpy as np
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
+from matplotlib import font_manager
+for _fp in ('C:/Windows/Fonts/msyh.ttc','C:/Windows/Fonts/simhei.ttf'):
+    try:
+        font_manager.fontManager.addfont(_fp)
+    except Exception:
+        pass
 sys.path.insert(0,'.'); sys.path.insert(0,'surrogate')
 from train_surrogate import load_rows, FEATURES
 from features import vector
@@ -34,7 +40,7 @@ with open('docs/figures/u_training_oof.csv','w',newline='',encoding='utf-8-sig')
         w.writerow({'arm_t':r['arm_t'],'u_true':y[i],'u_pred':pred[i],
                     'rel_err_pct':rel[i],'ape_pct':ape[i]})
 
-plt.rcParams.update({'font.size':9,'axes.labelsize':10,'axes.titlesize':10,
+plt.rcParams.update({'font.sans-serif':['Microsoft YaHei','SimHei','DejaVu Sans'],'axes.unicode_minus':False,'font.size':9,'axes.labelsize':10,'axes.titlesize':10,
                      'legend.fontsize':8,'xtick.labelsize':8,'ytick.labelsize':8,
                      'axes.linewidth':0.8,'savefig.bbox':'tight','figure.dpi':150})
 fig,ax=plt.subplots(2,2,figsize=(8.2,6.6))
@@ -43,24 +49,24 @@ ax[0,0].scatter(y,pred,s=14,alpha=.65,c='#1f77b4',edgecolors='none')
 lim=[min(y.min(),pred.min())*.8,max(y.max(),pred.max())*1.2]
 ax[0,0].plot(lim,lim,'k--',lw=.9)
 ax[0,0].set_xscale('log'); ax[0,0].set_yscale('log')
-ax[0,0].set_xlabel('FEA $u_{avg}$ (mm)'); ax[0,0].set_ylabel('OOF predicted $u_{avg}$ (mm)')
-ax[0,0].set_title('(a) 5-fold OOF parity')
-ax[0,0].text(.03,.95,f'n={len(y)}\n$R^2$={r2:.3f}\nMedAPE={np.median(ape):.2f}%\nP90={np.percentile(ape,90):.2f}%',
+ax[0,0].set_xlabel('FEA 平均位移 $u_{avg}$ (mm)'); ax[0,0].set_ylabel('OOF 预测 $u_{avg}$ (mm)')
+ax[0,0].set_title('(a) 5 折 OOF 预测-真实对比')
+ax[0,0].text(.03,.95,f'样本数 n={len(y)}\n$R^2$={r2:.3f}\n中位APE={np.median(ape):.2f}%\nP90={np.percentile(ape,90):.2f}%',
              transform=ax[0,0].transAxes,va='top',fontsize=8)
 # rel error vs true
 ax[0,1].scatter(y,rel,s=14,alpha=.6,c='#2ca02c',edgecolors='none')
 ax[0,1].axhline(0,color='k',lw=.7); ax[0,1].axhline(15,color='r',ls='--',lw=.8); ax[0,1].axhline(-15,color='r',ls='--',lw=.8)
-ax[0,1].set_xscale('log'); ax[0,1].set_xlabel('FEA $u_{avg}$ (mm)'); ax[0,1].set_ylabel('Relative error (%)')
-ax[0,1].set_title('(b) Signed relative error')
+ax[0,1].set_xscale('log'); ax[0,1].set_xlabel('FEA 平均位移 $u_{avg}$ (mm)'); ax[0,1].set_ylabel('相对误差 (%)')
+ax[0,1].set_title('(b) 带符号相对误差')
 # histogram
 ax[1,0].hist(ape,bins=np.arange(0,35,2.5),color='#4c72b0',edgecolor='white')
-ax[1,0].axvline(15,color='r',ls='--',lw=.8); ax[1,0].set_xlabel('Absolute percentage error (%)'); ax[1,0].set_ylabel('Count')
-ax[1,0].set_title('(c) OOF absolute error distribution')
+ax[1,0].axvline(15,color='r',ls='--',lw=.8); ax[1,0].set_xlabel('绝对百分比误差 (%)'); ax[1,0].set_ylabel('样本数')
+ax[1,0].set_title('(c) OOF 绝对误差分布')
 # by arm_t
 ax[1,1].scatter([float(r['arm_t']) for r in rows],ape,s=14,alpha=.6,c='#9467bd',edgecolors='none')
 ax[1,1].axhline(15,color='r',ls='--',lw=.8)
 ax[1,1].set_xlim(3.4,18.6); ax[1,1].set_xticks([4,6,8,10,12,14,16,18])
-ax[1,1].set_xlabel('$arm_t$ (mm)'); ax[1,1].set_ylabel('Absolute percentage error (%)')
-ax[1,1].set_title('(d) Error vs. arm thickness')
+ax[1,1].set_xlabel('臂厚 $arm_t$ (mm)'); ax[1,1].set_ylabel('绝对百分比误差 (%)')
+ax[1,1].set_title('(d) 误差随臂厚变化')
 plt.tight_layout(); plt.savefig('docs/figures/fig_u_training.png',dpi=300); plt.close(fig)
 json.dump(metrics,open('docs/figures/u_training_metrics.json','w'),indent=2)
