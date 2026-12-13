@@ -1,0 +1,72 @@
+[
+  {
+    "eval": {
+      "HV": 0.840997,
+      "IGD": 0.122499,
+      "spacing": 0.035993,
+      "boundary_ratio": 0.45,
+      "feasibility_rate": 1.0
+    },
+    "knee": {
+      "mass_total_g": 279.523423,
+      "u_avg_mm": 0.019968,
+      "Cd": 0.097161
+    }
+  },
+  {
+    "eval": {
+      "HV": 0.960193,
+      "IGD": 0.138949,
+      "spacing": 0.022834,
+      "boundary_ratio": 0.59,
+      "feasibility_rate": 1.0
+    },
+    "knee": {
+      "mass_total_g": 285.512783,
+      "u_avg_mm": 0.007687,
+      "Cd": 0.097072
+    }
+  },
+  {
+    "eval": {
+      "HV": 0.903753,
+      "IGD": 0.120457,
+      "spacing": 0.028573,
+      "boundary_ratio": 0.57,
+      "feasibility_rate": 1.0
+    },
+    "knee": {
+      "mass_total_g": 268.495035,
+      "u_avg_mm": 0.024243,
+      "Cd": 0.096281
+    }
+  },
+  {
+    "eval": {
+      "HV": 0.960007,
+      "IGD": 0.123729,
+      "spacing": 0.027194,
+      "boundary_ratio": 0.57,
+      "feasibility_rate": 1.0
+    },
+    "knee": {
+      "mass_total_g": 282.480287,
+      "u_avg_mm": 0.017556,
+      "Cd": 0.097833
+    }
+  },
+  {
+    "eval": {
+      "HV": 0.964107,
+      "IGD": 0.129683,
+      "spacing": 0.029968,
+      "boundary_ratio": 0.33,
+      "feasibility_rate": 1.0
+    },
+    "knee": {
+      "mass_total_g": 284.734331,
+      "u_avg_mm": 0.007616,
+      "Cd": 0.097466
+    }
+  }
+]
