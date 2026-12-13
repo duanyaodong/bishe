@@ -313,7 +313,8 @@ def train_one(name, rows, fixed, args):
     final.save(os.path.join(args.out, "models", f"{name}.npz"))
 
     local_info = None
-    if name in ("u_avg_mm", "u_over_F") and "arm_t" in feats:
+    _lt = [x.strip() for x in str(getattr(args, "local_u_targets", "u_avg_mm")).split(",") if x.strip()]
+    if name in _lt and "arm_t" in feats:
         arm = X[:, feats.index("arm_t")]
         bands = json.loads(getattr(args, "local_u_bands", "[[3,4],[4.5,6],[6,10],[10,17],[17,18]]"))
         info = []
@@ -420,6 +421,9 @@ def main():
                     help="允许 u_avg_mm 缺失时退回 u_max_mm（默认禁止并计数丢弃）")
     ap.add_argument("--sigma-calibrate", action="store_true", default=True,
                     help="输出 LCB 用的 σ 校准系数（默认开）")
+    ap.add_argument("--local-u-targets", default="u_avg_mm",
+                    help="对哪些响应训练 arm_t 分段局部模型（默认只有 u_avg_mm）。"
+                         "u_over_F 是平滑的柔度场，局部模型在 holdout 上实测更差")
     ap.add_argument("--local-u-min", type=int, default=20)
     ap.add_argument("--local-u-bands", default="[[3,4],[4.5,6],[6,10],[10,17],[17,18]]")
     ap.add_argument("--local-u-nugget", type=float, default=1e-3)
@@ -472,6 +476,8 @@ def main():
               "primary_cv": args.primary_cv,
               "cv_block_vars": args.cv_block_vars,
               "nugget": args.nugget, "nugget_mode": args.nugget_mode,
+              "local_u_targets": args.local_u_targets,
+              "local_u_bands": args.local_u_bands,
               "fixed": fixed, "rows": len(rows), "load_info": load_info,
               "responses": {}}
     for name in TARGET_ORDER:

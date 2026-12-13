@@ -9,7 +9,7 @@
   "cv_block_vars": "arm_t,wheelbase",
   "primary_cv": "blocked",
   "accept_metric": "medape",
-  "nugget": 1e-3,
+  "nugget": 0.001,
   "nugget_mode": "fixed",
   "nugget_noise": 0.0,
   "nugget_note": "nugget 只表示数值抖动/正则化，不是实验噪声：同网格重复仿真 u 的相对差 median=0、p90=0；跨网格差 median=7.9%、p90=22.5%、max=66%（见 fea/mesh_audit.py 与 docs/fix_report_2026-12-13.md）。旧值 0.01 相当于假设 10% 噪声，与同网格确定性矛盾。",
@@ -22,5 +22,7 @@
   "analytic_cd": true,
   "optimizer_pop": 150,
   "optimizer_gen": 200,
-  "optimizer_bounds_profile": "expanded"
+  "optimizer_bounds_profile": "expanded",
+  "local_u_targets": "u_avg_mm",
+  "local_u_note": "局部模型只在 u_avg_mm 上验证过；u_over_F 用全局模型（holdout 实测局部更差：Med 4.8%→7.3%）"
 }
