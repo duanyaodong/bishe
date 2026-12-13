@@ -41,8 +41,8 @@ from features import feature_bounds  # noqa: E402
 ALL8 = ["L", "D", "wheelbase", "a_ratio", "c_ratio", "n", "arm_t", "arm_w"]
 FEATURES = {
     "Cd": ["L", "D", "a_ratio", "c_ratio", "n"],
-    "u_avg_mm": ["wheelbase", "arm_t", "arm_w", "a_ratio", "c_ratio", "n",
-                 "compliance"],
+    # u 是机架 FEA 响应：只用机架几何变量，不用机身 a/c/n
+    "u_avg_mm": ["D", "wheelbase", "arm_t", "arm_w", "compliance"],
     "mass_total_g": ALL8,
 }
 
