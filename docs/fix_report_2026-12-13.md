@@ -160,6 +160,9 @@
 :: 0) 回归测试（几秒）
 .venv\Scripts\python.exe tools\test_fixes.py
 
+:: 0b) 全量证据核对（读已有产物，23 项断言，不跑 FEA）
+.venv\Scripts\python.exe tools\verify_fixes.py
+
 :: 1) 目标对照（约 5 min）
 .venv\Scripts\python.exe -u tools\compare_targets.py --out out\target_compare.json --repeats 3
 
@@ -220,6 +223,7 @@ for %i in (0 1 2 3 4) do .venv\Scripts\python.exe optimization\evaluate.py ^
 | P3-15 | σ 校准系数与分位 | `sigma_scale.json` | `test_fixes.py::test_sigma` |
 | P3-16 | 对数归一化 + knee 对比 | `optimization/objectives.log_mask_for` | `test_fixes.py::test_log_axis`；§2.4 |
 | 全部 | 13+2 项断言一次跑完 | `tools/test_fixes.py` | `python tools/test_fixes.py` |
+| 全部 | 23 项产物级核对（数值关系 + 文件存在） | `tools/verify_fixes.py` | `python tools/verify_fixes.py` |
 
 ---
 
