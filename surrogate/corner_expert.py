@@ -100,10 +100,15 @@ def load_corner_moe(models_dir, base):
         return base
     meta = json.load(open(p, encoding="utf-8"))
     experts = []
+    base_feats = list(getattr(base, "features", []))
     for e in meta.get("experts", []):
         fp = os.path.join(models_dir, e["file"])
-        if os.path.exists(fp):
-            experts.append((e["name"], e["ranges"], Kriging.load(fp)))
+        if not os.path.exists(fp):
+            continue
+        m = Kriging.load(fp)
+        if list(getattr(m, "features", [])) != base_feats:
+            continue
+        experts.append((e["name"], e["ranges"], m))
     if not experts:
         return base
     return CornerMoE(base, experts, tau=meta.get("tau", 0.15))
